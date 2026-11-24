@@ -1,14 +1,93 @@
 <!doctype html>
 <html lang="en">
-    <head>
-        <meta charset="UTF-8" />
-        <title>New Tab</title>
-        <link rel="icon" type="image/png" href="resource://icons/48x48/app-browser.png" />
-        <link rel="stylesheet" type="text/css" href="resource://ladybird/ladybird.css" />
-        <style>
-            html {
-                color-scheme: light dark;
-            }
-        </style>
-    </head>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>New tab</title>
+    <link rel="icon" type="image/png" href="resource://icons/48x48/app-browser.png">
+    <style>
+        * { box-sizing: border-box; }
+        html, body { min-height: 100%; }
+        body {
+            margin: 0;
+            background: #fff;
+            color: #202124;
+            font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+        }
+        main {
+            width: min(760px, calc(100% - 40px));
+            margin: 0 auto;
+            padding: 13vh 0 40px;
+            text-align: center;
+        }
+        h1 {
+            margin: 0 0 56px;
+            color: #6436d9;
+            font-size: clamp(40px, 8vw, 64px);
+            font-weight: 600;
+            letter-spacing: -0.045em;
+        }
+        nav {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+            gap: 24px 12px;
+        }
+        a {
+            min-height: 112px;
+            padding: 8px 4px;
+            border-radius: 8px;
+            color: #202124;
+            text-decoration: none;
+            -webkit-tap-highlight-color: rgba(60, 64, 67, 0.14);
+        }
+        a:focus, a:active { background: #f1f3f4; outline: none; }
+        .icon {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 64px;
+            height: 64px;
+            margin: 0 auto 11px;
+            border-radius: 50%;
+            background: #f1f3f4;
+            color: #3c4043;
+            font-size: 22px;
+            font-weight: 650;
+        }
+        .label {
+            display: block;
+            overflow: hidden;
+            font-size: 14px;
+            line-height: 20px;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .google { color: #4285f4; }
+        .brave { background: #fff0e8; color: #fb542b; }
+        .ladybird { background: #f0eaff; color: #6436d9; }
+        .webgl { background: #e8f0fe; color: #174ea6; }
+        .mdn { background: #202124; color: #fff; }
+        .github { background: #24292f; color: #fff; }
+        .diagnostics { background: #e6f4ea; color: #137333; }
+        @media (max-width: 520px) {
+            main { padding-top: 9vh; }
+            h1 { margin-bottom: 38px; }
+            nav { grid-template-columns: repeat(3, minmax(88px, 1fr)); }
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Ladybird</h1>
+        <nav aria-label="Shortcuts">
+            <a href="https://www.google.com/"><span class="icon google">G</span><span class="label">Google</span></a>
+            <a href="https://search.brave.com/"><span class="icon brave">B</span><span class="label">Brave Search</span></a>
+            <a href="https://ladybird.org/"><span class="icon ladybird">LB</span><span class="label">Ladybird</span></a>
+            <a href="https://webglsamples.org/"><span class="icon webgl">GL</span><span class="label">WebGL Samples</span></a>
+            <a href="https://developer.mozilla.org/"><span class="icon mdn">M</span><span class="label">MDN</span></a>
+            <a href="https://github.com/"><span class="icon github">GH</span><span class="label">GitHub</span></a>
+            <a href="about:interaction"><span class="icon diagnostics">UI</span><span class="label">Interaction test</span></a>
+        </nav>
+    </main>
+</body>
 </html>

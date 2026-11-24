@@ -268,7 +268,7 @@
             [controller->_contentView resignFirstResponder];
     };
 
-    _locationField.text = @"https://ladybird.org";
+    _locationField.text = @"about:newtab";
     [self loadLocation];
 }
 
