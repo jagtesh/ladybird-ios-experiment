@@ -1,0 +1,163 @@
+# Building Ladybird for jailbroken iOS 12
+
+This downstream target builds an arm64 application for an iPad mini 2 on
+iOS 12.5.4. It is installed as a rootful jailbreak package under
+`/Applications`; it is not an App Store or normally signed iOS application.
+
+The packaging tools do not connect to or modify a device. They copy the input
+app into a temporary staging tree, sign that copy, validate it, and atomically
+replace the requested output package.
+
+## Host prerequisites
+
+The build and package host needs:
+
+- Xcode's current iPhoneOS SDK, with the deployment target fixed at iOS 12.0;
+- the iPhoneOS 12.4 SDK headers as a compatibility reference when auditing API availability;
+- Rust's `aarch64-apple-ios` standard library;
+- `ldid`, `dpkg-deb`, `otool`, `lipo`, and `/usr/bin/file`;
+- `iproxy`, `scp`, and `ssh` only for an authorized device install.
+
+Install the two packaging tools on this Mac with Homebrew if they are absent:
+
+```sh
+brew install ldid dpkg
+```
+
+## Validate and package
+
+After the iOS build has produced `LadybirdBrowser.app`, create a package without
+modifying that build output:
+
+```sh
+python3 Meta/iOS/package_deb.py \
+    --app /absolute/path/to/LadybirdBrowser.app \
+    --output /absolute/path/to/ladybird-ios12.deb \
+    --version 0.1.0~ios12.1 \
+    --source-date-epoch COMMIT_TIMESTAMP
+```
+
+Use the pinned Ladybird commit's Unix timestamp for `COMMIT_TIMESTAMP`. The
+same app contents, version, and timestamp produce the same package bytes. The
+`SOURCE_DATE_EPOCH` environment variable is accepted instead of the option.
+
+The packager signs every helper before the main executable. Only the helpers
+that host JavaScript or Wasm receive executable-memory entitlements. It checks
+every Mach-O for an arm64-only iOS deployment target no newer than 12.0 and
+rejects links to AppKit, Carbon, WebKit, Sparkle, or desktop Qt. `--no-sign`
+exists for packaging diagnostics only and must not be used for a device
+package.
+
+Xcode's current CoreMedia stub links targets older than iOS 12.2 to Apple's
+Swift 5 compatibility overlays. The iOS build uses `swift-stdlib-tool` to copy
+their exact dependency closure into `Ladybird.app/Frameworks`; the validator
+rejects any `@rpath` dependency that is absent from that directory.
+Each executable searches `/usr/lib/swift` before that embedded fallback: iOS
+12.2 and later must use the OS Swift core from the dyld shared cache, while
+iOS 12.0 and 12.1 need the bundled core and iOS 12.5 still needs the bundled
+CoreMedia overlay.
+
+The iPad icon sizes in `UI/iOS/Icons` are generated from Ladybird's canonical
+1024 px artwork in `UI/Icons/macos/app_icon.iconset` and are declared through
+the legacy iPad icon keys supported by iOS 12.
+
+Both Ladybird and all vcpkg C/C++ dependencies compile with
+`-mcpu=apple-a7`. The A7 implements ARMv8.0, so release validation also scans
+the final executables for ARMv8.1 LSE atomic instructions that would otherwise
+raise `SIGILL` during allocator startup.
+
+The package contains:
+
+```text
+/Applications/Ladybird.app
+/DEBIAN/control
+/DEBIAN/postinst
+/DEBIAN/prerm
+```
+
+Inspect it before deployment:
+
+```sh
+dpkg-deb --info /absolute/path/to/ladybird-ios12.deb
+dpkg-deb --contents /absolute/path/to/ladybird-ios12.deb
+shasum -a 256 /absolute/path/to/ladybird-ios12.deb
+```
+
+## One authorized Chimera install
+
+Only one session may hold the iPad. Announce that the iPad is being taken for
+one install, confirm that no other session owns it, and obtain the person's go
+for that attempt. Do not reboot, re-jailbreak, flash, or retry automatically.
+If the iPad needs to be unlocked, replugged, or re-jailbroken, ring the DFU bell
+once, state the physical action needed in one line, and wait.
+
+The commands below assume OpenSSH is already enabled by the Chimera bootstrap
+and its password has been changed from the bootstrap default. Keep credentials
+out of shell history, source files, and logs.
+
+Record the connected device and start a USB tunnel in its own terminal. The
+wrapper stops `iproxy` after 15 minutes even if it is forgotten:
+
+```sh
+idevice_id -l
+python3 Meta/iOS/run_with_timeout.py 900 -- \
+    iproxy 2222 22 -u DEVICE_UDID
+```
+
+In another terminal, copy the package with bounded SSH connection and liveness
+timeouts. This is the first command that writes to the device:
+
+```sh
+scp -P 2222 \
+    -o ConnectTimeout=10 \
+    -o ServerAliveInterval=5 \
+    -o ServerAliveCountMax=3 \
+    /absolute/path/to/ladybird-ios12.deb \
+    root@127.0.0.1:/tmp/ladybird-ios12.deb
+```
+
+Install exactly once. The outer timeout bounds the host session; the inner
+timeout bounds `dpkg` on the device. Read the complete output before deciding
+what happened.
+
+```sh
+python3 Meta/iOS/run_with_timeout.py 180 -- \
+    ssh -p 2222 \
+    -o ConnectTimeout=10 \
+    -o ServerAliveInterval=5 \
+    -o ServerAliveCountMax=3 \
+    root@127.0.0.1 \
+    '/usr/bin/timeout -k 5 120 /usr/bin/dpkg -i /tmp/ladybird-ios12.deb'
+```
+
+Stop the `iproxy` terminal and release the device after the attempt. The
+package stays in `/tmp` until its result is understood. Once its logs and
+checksum are preserved, remove only that exact file with one bounded SSH
+command:
+
+```sh
+python3 Meta/iOS/run_with_timeout.py 30 -- \
+    ssh -p 2222 -o ConnectTimeout=10 root@127.0.0.1 \
+    '/usr/bin/timeout -k 5 15 /bin/rm -f /tmp/ladybird-ios12.deb'
+```
+
+## Bounded diagnostics
+
+Capture the launch log before forming a diagnosis:
+
+```sh
+python3 Meta/iOS/run_with_timeout.py 120 -- idevicesyslog \
+    -u DEVICE_UDID --match Ladybird
+```
+
+Also inspect the newest Ladybird crash or jetsam report and list the Ladybird
+processes through one bounded SSH command. Do not restart helpers in a loop.
+
+```sh
+python3 Meta/iOS/run_with_timeout.py 30 -- \
+    ssh -p 2222 -o ConnectTimeout=10 root@127.0.0.1 \
+    '/usr/bin/timeout -k 5 15 /bin/ps aux | /usr/bin/grep -i Ladybird'
+```
+
+If installation or launch fails, preserve the `.deb` checksum, command output,
+syslog, crash report, and the exact Ladybird commit before changing the build.

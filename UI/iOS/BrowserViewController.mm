@@ -1,0 +1,268 @@
+/*
+ * Copyright (c) 2026-present, the Ladybird developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#import <UI/iOS/BrowserViewController.h>
+
+#include <AK/OwnPtr.h>
+#include <AK/String.h>
+#include <AK/Utf16String.h>
+#include <LibWebView/URL.h>
+#include <UI/iOS/IOSWebView.h>
+#include <string.h>
+
+@interface LadybirdContentView : UIView <UIKeyInput>
+- (instancetype)initWithWebView:(Ladybird::IOS::WebView*)webView;
+@end
+
+@implementation LadybirdContentView {
+    Ladybird::IOS::WebView* _webView;
+    CGPoint _lastPanTranslation;
+}
+
+- (instancetype)initWithWebView:(Ladybird::IOS::WebView*)webView
+{
+    if ((self = [super initWithFrame:CGRectZero])) {
+        _webView = webView;
+        self.backgroundColor = UIColor.whiteColor;
+        self.contentMode = UIViewContentModeRedraw;
+        self.multipleTouchEnabled = YES;
+        auto* pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(didPan:)];
+        [self addGestureRecognizer:pan];
+    }
+    return self;
+}
+
+- (BOOL)canBecomeFirstResponder { return YES; }
+- (BOOL)hasText { return YES; }
+
+- (void)insertText:(NSString*)text
+{
+    auto* utf8 = text.UTF8String;
+    if (!utf8)
+        return;
+    _webView->insert_text(AK::Utf16String::from_utf8({ utf8, strlen(utf8) }));
+}
+
+- (void)deleteBackward
+{
+    _webView->delete_backward();
+}
+
+- (void)layoutSubviews
+{
+    [super layoutSubviews];
+    auto scale = UIScreen.mainScreen.scale;
+    _webView->resize({ static_cast<int>(self.bounds.size.width * scale), static_cast<int>(self.bounds.size.height * scale) });
+}
+
+- (void)drawRect:(CGRect)rect
+{
+    (void)rect;
+    auto image = _webView->copy_current_frame();
+    if (!image)
+        return;
+    auto* context = UIGraphicsGetCurrentContext();
+    CGContextSaveGState(context);
+    CGContextTranslateCTM(context, 0, self.bounds.size.height);
+    CGContextScaleCTM(context, 1, -1);
+    CGContextDrawImage(context, self.bounds, image);
+    CGContextRestoreGState(context);
+    CGImageRelease(image);
+}
+
+- (Web::DevicePixelPoint)devicePointForTouch:(UITouch*)touch
+{
+    auto point = [touch locationInView:self];
+    auto scale = UIScreen.mainScreen.scale;
+    return { static_cast<int>(point.x * scale), static_cast<int>(point.y * scale) };
+}
+
+- (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
+{
+    [self becomeFirstResponder];
+    if (auto* touch = touches.anyObject)
+        _webView->send_tap([self devicePointForTouch:touch], true);
+    [super touchesBegan:touches withEvent:event];
+}
+
+- (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
+{
+    if (auto* touch = touches.anyObject)
+        _webView->send_tap([self devicePointForTouch:touch], false);
+    [super touchesEnded:touches withEvent:event];
+}
+
+- (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
+{
+    if (auto* touch = touches.anyObject)
+        _webView->send_tap([self devicePointForTouch:touch], false);
+    [super touchesCancelled:touches withEvent:event];
+}
+
+- (void)didPan:(UIPanGestureRecognizer*)recognizer
+{
+    auto translation = [recognizer translationInView:self];
+    auto location = [recognizer locationInView:self];
+    auto scale = UIScreen.mainScreen.scale;
+    auto delta = CGPointMake(translation.x - _lastPanTranslation.x, translation.y - _lastPanTranslation.y);
+    auto phase = Web::ScrollGesturePhase::Ongoing;
+    if (recognizer.state == UIGestureRecognizerStateEnded || recognizer.state == UIGestureRecognizerStateCancelled)
+        phase = Web::ScrollGesturePhase::Ended;
+    _webView->send_scroll({ static_cast<int>(location.x * scale), static_cast<int>(location.y * scale) }, -delta.x * scale, -delta.y * scale, phase);
+    _lastPanTranslation = phase == Web::ScrollGesturePhase::Ended ? CGPointZero : translation;
+}
+
+@end
+
+@interface LadybirdBrowserViewController () <UITextFieldDelegate>
+@end
+
+@implementation LadybirdBrowserViewController {
+    AK::OwnPtr<Ladybird::IOS::WebView> _webView;
+    LadybirdContentView* _contentView;
+    UITextField* _locationField;
+    UIButton* _backButton;
+    UIButton* _forwardButton;
+}
+
+- (void)viewDidLoad
+{
+    [super viewDidLoad];
+    self.view.backgroundColor = UIColor.whiteColor;
+
+    auto scale = UIScreen.mainScreen.scale;
+    _webView = Ladybird::IOS::WebView::create({ static_cast<int>(self.view.bounds.size.width * scale), static_cast<int>(self.view.bounds.size.height * scale) });
+
+    auto* toolbar = [[UIStackView alloc] init];
+    toolbar.axis = UILayoutConstraintAxisHorizontal;
+    toolbar.distribution = UIStackViewDistributionFill;
+    toolbar.spacing = 8;
+    toolbar.layoutMargins = UIEdgeInsetsMake(8, 8, 8, 8);
+    toolbar.layoutMarginsRelativeArrangement = YES;
+    toolbar.translatesAutoresizingMaskIntoConstraints = NO;
+
+    _backButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_backButton setTitle:@"‹" forState:UIControlStateNormal];
+    [_backButton addTarget:self action:@selector(goBack) forControlEvents:UIControlEventTouchUpInside];
+    [toolbar addArrangedSubview:_backButton];
+
+    _forwardButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_forwardButton setTitle:@"›" forState:UIControlStateNormal];
+    [_forwardButton addTarget:self action:@selector(goForward) forControlEvents:UIControlEventTouchUpInside];
+    [toolbar addArrangedSubview:_forwardButton];
+
+    auto* reload = [UIButton buttonWithType:UIButtonTypeSystem];
+    [reload setTitle:@"↻" forState:UIControlStateNormal];
+    [reload addTarget:self action:@selector(reload) forControlEvents:UIControlEventTouchUpInside];
+    [toolbar addArrangedSubview:reload];
+
+    _locationField = [[UITextField alloc] init];
+    _locationField.borderStyle = UITextBorderStyleRoundedRect;
+    _locationField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    _locationField.autocorrectionType = UITextAutocorrectionTypeNo;
+    _locationField.clearButtonMode = UITextFieldViewModeWhileEditing;
+    _locationField.keyboardType = UIKeyboardTypeURL;
+    _locationField.returnKeyType = UIReturnKeyGo;
+    _locationField.delegate = self;
+    [toolbar addArrangedSubview:_locationField];
+
+    // Without explicit priorities, UIStackView may give the flexible width to
+    // one of the toolbar buttons and leave the address field at its tiny
+    // intrinsic width on iOS 12.
+    for (UIButton* button in @[ _backButton, _forwardButton, reload ]) {
+        [button setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [button setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    }
+    [_locationField setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
+    [_locationField setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+
+    _contentView = [[LadybirdContentView alloc] initWithWebView:_webView.ptr()];
+    _contentView.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:toolbar];
+    [self.view addSubview:_contentView];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [toolbar.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [toolbar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [toolbar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_contentView.topAnchor constraintEqualToAnchor:toolbar.bottomAnchor],
+        [_contentView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_contentView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_contentView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+    ]];
+
+    __weak LadybirdBrowserViewController* weakSelf = self;
+    _webView->on_frame_available = [weakSelf] {
+        VERIFY(NSThread.isMainThread);
+        auto* controller = weakSelf;
+        if (controller)
+            [controller->_contentView setNeedsDisplay];
+    };
+    _webView->on_url_change = [weakSelf](auto const& url) {
+        VERIFY(NSThread.isMainThread);
+        auto* controller = weakSelf;
+        if (!controller)
+            return;
+        auto serialized = url.serialize().to_byte_string();
+        controller->_locationField.text = [NSString stringWithUTF8String:serialized.characters()];
+        [controller updateNavigationButtons];
+    };
+    _webView->on_loading_state_change = [weakSelf](bool) {
+        VERIFY(NSThread.isMainThread);
+        auto* controller = weakSelf;
+        if (controller)
+            [controller updateNavigationButtons];
+    };
+
+    _locationField.text = @"https://ladybird.org";
+    [self loadLocation];
+}
+
+- (void)dealloc
+{
+    if (_webView) {
+        _webView->on_frame_available = nullptr;
+        _webView->on_url_change = nullptr;
+        _webView->on_loading_state_change = nullptr;
+    }
+}
+
+- (void)setApplicationActive:(BOOL)active
+{
+    if (_webView)
+        _webView->set_active(active);
+}
+
+- (void)updateNavigationButtons
+{
+    _backButton.enabled = _webView->can_navigate_back();
+    _forwardButton.enabled = _webView->can_navigate_forward();
+}
+
+- (void)loadLocation
+{
+    auto* utf8 = _locationField.text.UTF8String;
+    if (!utf8)
+        return;
+    auto input = MUST(AK::String::from_utf8({ utf8, strlen(utf8) }));
+    if (auto url = WebView::sanitize_url(input); url.has_value()) {
+        _webView->load_from_browser_ui(*url);
+        [_locationField resignFirstResponder];
+    }
+}
+
+- (BOOL)textFieldShouldReturn:(UITextField*)textField
+{
+    (void)textField;
+    [self loadLocation];
+    return YES;
+}
+
+- (void)goBack { _webView->traverse_the_history_by_delta(-1); }
+- (void)goForward { _webView->traverse_the_history_by_delta(1); }
+- (void)reload { _webView->reload(); }
+
+@end
