@@ -49,7 +49,7 @@ extern "C" {
 #    include <wrl/client.h>
 #endif
 
-// Enable WebGL if we're on macOS and can use Metal, if Linux can use ANGLE's OpenGL backend for CPU-painting tests,
+// Enable WebGL if we're on Apple platforms and can use Metal, if Linux can use ANGLE's OpenGL backend for CPU-painting tests,
 // if Windows can use ANGLE's Direct3D 11 backend, or if we can use shareable Vulkan images.
 #if defined(ENABLE_WEBGL_CPU_PAINTING_SURFACE) || defined(USE_VULKAN_DMABUF_IMAGES)
 #    define ENABLE_WEBGL 1
@@ -260,7 +260,7 @@ OwnPtr<OpenGLContext> OpenGLContext::create(RefPtr<Gfx::SkiaBackendContext> skia
 
     Vector<EGLAttrib, 8> display_attributes {
         EGL_PLATFORM_ANGLE_TYPE_ANGLE,
-#    if defined(AK_OS_MACOS)
+#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
         EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE,
 #    elif defined(USE_VULKAN_DMABUF_IMAGES) || (defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID))
         EGL_PLATFORM_ANGLE_TYPE_OPENGL_ANGLE,
@@ -763,8 +763,8 @@ void OpenGLContext::flush_drawing_buffer()
     // "Before the drawing buffer is presented for compositing the implementation shall ensure that all rendering operations have been flushed to the drawing buffer."
     // With Metal, glFlush flushes the command buffer, but without waiting for it to be scheduled or completed.
     // eglWaitUntilWorkScheduledANGLE flushes the command buffer, and waits until it has been scheduled, hence the name.
-    // eglWaitUntilWorkScheduledANGLE only has an effect on CGL and Metal backends, so we only use it on macOS.
-#    if defined(AK_OS_MACOS)
+    // eglWaitUntilWorkScheduledANGLE only has an effect on CGL and Metal backends, so use it on Apple platforms.
+#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     if (m_impl->uses_cpu_painting_surface)
         glFinish();
     else

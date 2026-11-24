@@ -20,7 +20,7 @@
 
 class SkImage;
 
-#if defined(AK_OS_MACOS) || (defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID)) || defined(AK_OS_WINDOWS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS) || (defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID)) || defined(AK_OS_WINDOWS)
 #    define ENABLE_WEBGL_CPU_PAINTING_SURFACE
 #endif
 
