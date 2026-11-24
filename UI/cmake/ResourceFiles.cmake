@@ -32,6 +32,7 @@ set(ABOUT_PAGES
     crashes.html
     downloads.html
     history.html
+    interaction.html
     licenses.html
     newtab.html
     settings.html
