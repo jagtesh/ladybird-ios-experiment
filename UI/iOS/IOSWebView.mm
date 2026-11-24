@@ -13,11 +13,12 @@
 
 namespace Ladybird::IOS {
 
-NonnullOwnPtr<WebView> WebView::create(Web::DevicePixelSize viewport_size)
+NonnullOwnPtr<WebView> WebView::create(Web::DevicePixelSize viewport_size, double device_pixel_ratio)
 {
     auto view = adopt_own(*new WebView(viewport_size));
     view->initialize_tab(Web::HTML::VisibilityState::Visible);
     // All methods which access traversable() must run after initialize_tab().
+    view->set_device_pixel_ratio_for_testing(view->page(), device_pixel_ratio);
     view->set_presents_from_cpu_memory(true);
     view->set_window_size(viewport_size.to_type<int>());
     view->set_has_system_focus(true);
@@ -45,11 +46,12 @@ void WebView::resize(Web::DevicePixelSize viewport_size)
     handle_resize();
 }
 
-void WebView::send_tap(Web::DevicePixelPoint point, bool pressed)
+void WebView::send_touch(Web::DevicePixelPoint point, Web::MouseEvent::Type type)
 {
+    bool pressed = type == Web::MouseEvent::Type::MouseDown;
     auto button = Web::UIEvents::MouseButton::Primary;
     Web::MouseEvent event {
-        .type = pressed ? Web::MouseEvent::Type::MouseDown : Web::MouseEvent::Type::MouseUp,
+        .type = type,
         .position = point,
         .screen_position = point,
         .button = button,
@@ -58,6 +60,9 @@ void WebView::send_tap(Web::DevicePixelPoint point, bool pressed)
         .click_count = 1,
     };
     Web::PointerProperties properties;
+    // Pointer id zero is reserved for mouse input. LibWeb drops touch input
+    // with that id before hit testing it.
+    properties.pointer_id = 1;
     properties.pointer_type = Web::PointerType::Touch;
     properties.pressure = pressed ? 1 : 0;
     event.pointer_data = Web::PointerInputData { Optional<Web::PointerProperties> { move(properties) } };

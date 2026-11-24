@@ -15,11 +15,11 @@ class WebView final : public ::WebView::ViewImplementation {
 public:
     AK_ALLOC_WITH_KMALLOC;
 
-    static NonnullOwnPtr<WebView> create(Web::DevicePixelSize);
+    static NonnullOwnPtr<WebView> create(Web::DevicePixelSize, double device_pixel_ratio);
 
     void set_active(bool);
     void resize(Web::DevicePixelSize);
-    void send_tap(Web::DevicePixelPoint, bool pressed);
+    void send_touch(Web::DevicePixelPoint, Web::MouseEvent::Type);
     void send_scroll(Web::DevicePixelPoint, double delta_x, double delta_y, Web::ScrollGesturePhase);
     void insert_text(Utf16String const&);
     void delete_backward();

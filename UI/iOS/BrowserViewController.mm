@@ -28,7 +28,8 @@
         _webView = webView;
         self.backgroundColor = UIColor.whiteColor;
         self.contentMode = UIViewContentModeRedraw;
-        self.multipleTouchEnabled = YES;
+        // The bridge currently exposes one stable touch pointer to LibWeb.
+        self.multipleTouchEnabled = NO;
         auto* pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(didPan:)];
         [self addGestureRecognizer:pan];
     }
@@ -82,23 +83,25 @@
 
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
 {
-    [self becomeFirstResponder];
+    // Dismiss browser chrome input first. If the page hit target is editable,
+    // LibWeb's input-method callback will make this view the responder again.
+    [self.window endEditing:YES];
     if (auto* touch = touches.anyObject)
-        _webView->send_tap([self devicePointForTouch:touch], true);
+        _webView->send_touch([self devicePointForTouch:touch], Web::MouseEvent::Type::MouseDown);
     [super touchesBegan:touches withEvent:event];
 }
 
 - (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
 {
     if (auto* touch = touches.anyObject)
-        _webView->send_tap([self devicePointForTouch:touch], false);
+        _webView->send_touch([self devicePointForTouch:touch], Web::MouseEvent::Type::MouseUp);
     [super touchesEnded:touches withEvent:event];
 }
 
 - (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
 {
     if (auto* touch = touches.anyObject)
-        _webView->send_tap([self devicePointForTouch:touch], false);
+        _webView->send_touch([self devicePointForTouch:touch], Web::MouseEvent::Type::MouseCancel);
     [super touchesCancelled:touches withEvent:event];
 }
 
@@ -134,7 +137,7 @@
     self.view.backgroundColor = UIColor.whiteColor;
 
     auto scale = UIScreen.mainScreen.scale;
-    _webView = Ladybird::IOS::WebView::create({ static_cast<int>(self.view.bounds.size.width * scale), static_cast<int>(self.view.bounds.size.height * scale) });
+    _webView = Ladybird::IOS::WebView::create({ static_cast<int>(self.view.bounds.size.width * scale), static_cast<int>(self.view.bounds.size.height * scale) }, scale);
 
     auto* toolbar = [[UIStackView alloc] init];
     toolbar.axis = UILayoutConstraintAxisHorizontal;
@@ -216,6 +219,16 @@
         if (controller)
             [controller updateNavigationButtons];
     };
+    _webView->on_input_method_state_change = [weakSelf] {
+        VERIFY(NSThread.isMainThread);
+        auto* controller = weakSelf;
+        if (!controller)
+            return;
+        if (controller->_webView->input_method_state().is_enabled)
+            [controller->_contentView becomeFirstResponder];
+        else
+            [controller->_contentView resignFirstResponder];
+    };
 
     _locationField.text = @"https://ladybird.org";
     [self loadLocation];
@@ -227,6 +240,7 @@
         _webView->on_frame_available = nullptr;
         _webView->on_url_change = nullptr;
         _webView->on_loading_state_change = nullptr;
+        _webView->on_input_method_state_change = nullptr;
     }
 }
 
