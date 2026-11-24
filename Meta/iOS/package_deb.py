@@ -40,6 +40,13 @@ def normalize_mtimes(path: Path, timestamp: int) -> None:
     os.utime(path, (timestamp, timestamp))
 
 
+def release_number_from_version(version: str) -> int:
+    match = re.search(r"(?:^|[.~_-])ios12[._-]?(\d+)$", version)
+    if not match:
+        fail("version must end in an iOS 12 release number such as ~ios12.20")
+    return int(match.group(1))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, required=True, help="built Ladybird.app (never modified)")
@@ -68,6 +75,7 @@ def main() -> int:
         fail("output must be outside the source app")
     if not re.fullmatch(r"[0-9A-Za-z.+:~_-]+", args.version):
         fail("version contains characters unsafe for a Debian control file")
+    release_number = release_number_from_version(args.version)
     if args.source_date_epoch is None or args.source_date_epoch < 0:
         fail("--source-date-epoch or SOURCE_DATE_EPOCH is required and must be nonnegative")
     if any("\n" in value or "\r" in value for value in (args.maintainer, args.description)):
@@ -92,6 +100,17 @@ def main() -> int:
         staged_app.parent.mkdir(parents=True)
         shutil.copytree(app, staged_app, symlinks=True)
 
+        # Make the port's package revision visible under the Home Screen icon
+        # and in bundle metadata. The source app remains generic and reusable;
+        # only the immutable package staging copy is branded for its release.
+        staged_info_path = staged_app / "Info.plist"
+        with staged_info_path.open("rb") as stream:
+            staged_info = plistlib.load(stream)
+        staged_info["CFBundleDisplayName"] = f"Ladybird r{release_number}"
+        staged_info["CFBundleVersion"] = str(release_number)
+        with staged_info_path.open("wb") as stream:
+            plistlib.dump(staged_info, stream, fmt=plistlib.FMT_XML, sort_keys=False)
+
         if not args.no_sign:
             run(sys.executable, str(script_dir / "sign_app.py"), str(staged_app), "--ldid", args.ldid)
         validation = [sys.executable, str(script_dir / "validate_app.py"), str(staged_app)]
@@ -104,7 +123,7 @@ def main() -> int:
         installed_size = directory_size_kib(staged_app)
         control = (
             f"Package: {bundle_identifier.lower()}\n"
-            f"Name: Ladybird\n"
+            f"Name: Ladybird r{release_number}\n"
             f"Version: {args.version}\n"
             "Architecture: iphoneos-arm\n"
             f"Installed-Size: {installed_size}\n"
@@ -118,6 +137,7 @@ def main() -> int:
         write_executable(
             debian / "postinst",
             "#!/bin/sh\nset -eu\n"
+            f"rm -rf /var/mobile/Library/Caches/Snapshots/{bundle_identifier}\n"
             "if [ -x /usr/bin/uicache ]; then\n"
             "    /usr/bin/uicache -p /Applications/Ladybird.app\n"
             "fi\n",
