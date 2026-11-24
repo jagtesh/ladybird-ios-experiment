@@ -133,11 +133,11 @@ pub unsafe fn cell_identity_hash(cell: *const c_void) -> u32 {
         if bits & IDENTITY_HASH_HASHED == 0 {
             state.set(bits | IDENTITY_HASH_HASHED);
         }
-        return (cell.addr() >> crate::layout::member::COMPRESSED_POINTER_SHIFT) as u32;
+        return ((cell.addr() - heap_region_base()) >> crate::layout::member::COMPRESSED_POINTER_SHIFT) as u32;
     }
     // SAFETY: The caller passes a live cell.
     unsafe { crate::gc::capi::gc_cell_identity_hash(cell) }
 }
 
 const _: () =
-    assert!(crate::layout::member::COMPRESSED_POINTER_RANGE == crate::build_configuration::HEAP_REGION_OFFSET_MASK + 1);
+    assert!(crate::layout::member::COMPRESSED_POINTER_RANGE >= crate::build_configuration::HEAP_REGION_OFFSET_MASK + 1);

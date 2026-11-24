@@ -14,10 +14,14 @@
 
 namespace GC {
 
-// 32 GiB is what a 32-bit cell offset in units of the 8-byte cell alignment can address. It is the same on every target,
-// and small enough for the second region-sized reservation used to align its base to fit in the user address space of
-// Sv39 RISC-V, 39-bit AArch64, and the application ranges of the sanitizers.
+// 32 GiB is what a 32-bit cell offset in units of the 8-byte cell alignment can address. Older iOS arm64 kernels expose
+// a much smaller application address space; the A7 can reserve a 512 MiB aligned range but not a 1 GiB one. The device
+// cannot physically use a larger JavaScript heap, so keep the same region design with a smaller offset mask there.
+#if defined(AK_OS_IOS)
+static constexpr size_t HEAP_REGION_SIZE = 512ull * MiB;
+#else
 static constexpr size_t HEAP_REGION_SIZE = 32ull * GiB;
+#endif
 static_assert(is_power_of_two(HEAP_REGION_SIZE));
 static constexpr size_t HEAP_REGION_OFFSET_MASK = HEAP_REGION_SIZE - 1;
 
@@ -25,7 +29,11 @@ static constexpr size_t HEAP_REGION_OFFSET_MASK = HEAP_REGION_SIZE - 1;
 // pointer below 512 Mi then never decodes to a cell. That keeps small integers from looking like one, and also the low
 // half of a pointer to memory less than 512 MiB into any mapping aligned to 4 GiB or more, such as this region itself.
 // Such low halves are all over the stack, so a smaller guard has the conservative scanner keep cells alive for them.
+#if defined(AK_OS_IOS)
+static constexpr size_t HEAP_REGION_LOW_GUARD_SIZE = 64ull * MiB;
+#else
 static constexpr size_t HEAP_REGION_LOW_GUARD_SIZE = 4ull * GiB;
+#endif
 
 // The top of the region is reserved but never committed either. Decoding any offset lands inside the region, and this
 // keeps a field access through the decoded address from reaching memory past the end of the reservation.

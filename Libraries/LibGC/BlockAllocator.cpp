@@ -38,6 +38,10 @@ public:
     HeapRegion()
     {
         static_assert(sizeof(FlatPtr) >= sizeof(u64));
+#if defined(AK_OS_IOS)
+        auto* reservation = MUST(Core::System::reserve_address_space(size, Core::System::MemoryTag::GarbageCollector, size));
+        auto aligned_start = reinterpret_cast<FlatPtr>(reservation);
+#else
         Checked<size_t> reservation_size = size;
         reservation_size += size;
         VERIFY(!reservation_size.has_overflow());
@@ -59,6 +63,7 @@ public:
         // reservation, so keep the inaccessible head and tail on Windows.
         (void)head_size;
         (void)tail_size;
+#endif
 #endif
 
         m_base = aligned_start;

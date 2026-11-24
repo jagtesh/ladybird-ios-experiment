@@ -72,9 +72,17 @@ ErrorOr<void> PrimitiveStorage::Allocator::ensure_cage()
     if constexpr (sizeof(FlatPtr) < sizeof(u64))
         return Error::from_errno(ENOMEM);
 
+    // iOS 12 on A7 cannot reserve the desktop multi-terabyte cage. JIT is
+    // unavailable there, so no speculative typed-array guard is needed.
+#if defined(AK_OS_IOS)
+    m_cage_size = 256ull * MiB;
+    constexpr size_t cage_guard_size = 0;
+#else
     m_cage_size = PrimitiveStorage::default_cage_size;
+    constexpr size_t cage_guard_size = PrimitiveStorage::cage_guard_size;
+#endif
     Checked<size_t> reservation_size = m_cage_size;
-    reservation_size += PrimitiveStorage::cage_guard_size;
+    reservation_size += cage_guard_size;
     if (reservation_size.has_overflow())
         return Error::from_errno(ENOMEM);
 

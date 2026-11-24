@@ -57,7 +57,7 @@ pub struct Utf16StringDataHeader {
 ///
 /// None, unlike the real one.
 pub unsafe fn cell_identity_hash(cell: *const core::ffi::c_void) -> u32 {
-    (cell.addr() >> 3) as u32
+    ((cell.addr() - heap_region_base()) >> 3) as u32
 }
 
 /// The build script never decodes compressed pointers. The crate's tests decode them against this base, which is

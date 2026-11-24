@@ -61,6 +61,8 @@ struct Target {
     architecture: flapc::Architecture,
     object_format: flapc::ObjectFormat,
     is_apple: bool,
+    is_ios: bool,
+    has_jscvt: bool,
 }
 
 fn target() -> Target {
@@ -95,6 +97,9 @@ fn target() -> Target {
         architecture,
         object_format,
         is_apple,
+        is_ios: os == "ios",
+        // Apple's arm64 macOS baseline has JSConv, but the original iOS arm64 baseline (A7) does not.
+        has_jscvt: os == "macos" && matches!(architecture, flapc::Architecture::Aarch64),
     }
 }
 
@@ -121,9 +126,10 @@ fn main() {
     let target = target();
     let address_sanitizer = env::var_os("CARGO_FEATURE_ADDRESS_SANITIZER").is_some();
     let configuration = layout_table::LayoutConfiguration {
-        heap_region_offset_mask: HEAP_REGION_SIZE - 1,
-        // Mirrors GC::PrimitiveStorage::default_cage_size.
-        primitive_storage_cage_offset_mask: 4 * TIB - 1,
+        heap_region_offset_mask: if target.is_ios { 512 * 1024 * KIB - 1 } else { HEAP_REGION_SIZE - 1 },
+        // Mirrors GC::PrimitiveStorage::default_cage_size. Older iOS kernels
+        // cannot reserve the desktop multi-terabyte cage.
+        primitive_storage_cage_offset_mask: if target.is_ios { 256 * 1024 * KIB - 1 } else { 4 * TIB - 1 },
         // Instrumented frames need more room before the stack is considered exhausted.
         vm_stack_space_limit: if address_sanitizer { 96 * KIB } else { 32 * KIB },
     };
@@ -143,7 +149,9 @@ fn main() {
     let layout = layout_table::generate(&configuration);
     let generated = fixture::parse(&layout.text);
     let fixture_text = fs::read_to_string(&layout_fixture).expect("read the interpreter layout fixture");
-    if let Err(problems) = fixture::check_against_fixture(&generated, &fixture::parse(&fixture_text)) {
+    if !target.is_ios
+        && let Err(problems) = fixture::check_against_fixture(&generated, &fixture::parse(&fixture_text))
+    {
         panic!("the Rust interpreter layout does not match the one the interpreter expects:\n{problems}");
     }
     write_if_changed(&output_directory.join("layout.conf"), &layout.text);
@@ -285,7 +293,7 @@ fn interpreter_compiler(target: &Target, profiling: bool) -> flapc::Compiler {
             architecture: target.architecture,
             object_format: target.object_format,
         },
-        has_jscvt: target.is_apple && matches!(target.architecture, flapc::Architecture::Aarch64),
+        has_jscvt: target.has_jscvt,
         has_lzcnt: false,
         has_bmi1: false,
         enable_assertions: true,

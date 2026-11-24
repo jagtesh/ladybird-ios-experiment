@@ -18,6 +18,9 @@ use ak::Zone;
 
 /// The most bytes that the work data of one job can take. It is address space, which costs nothing before it is
 /// used, and it is far above what the largest source takes.
+#[cfg(target_os = "ios")]
+const LIMIT: usize = 64 * 1024 * 1024;
+#[cfg(not(target_os = "ios"))]
 const LIMIT: usize = 1 << 34;
 
 /// The most bytes of memory that the zone keeps for the next job, about what a tree of 2^16 nodes takes with the

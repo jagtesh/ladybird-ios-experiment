@@ -75,7 +75,11 @@ void platform_init(Optional<ByteString> ladybird_binary_path)
 
     s_ladybird_resource_root = [] {
         auto app_dir = MUST(application_directory());
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_IOS)
+        // The iOS package places fonts, themes, icons, and ladybird data at
+        // the root of Ladybird.app rather than in a desktop prefix.
+        return LexicalPath(app_dir).string();
+#elif defined(AK_OS_MACOS)
         return LexicalPath(app_dir).parent().append("Resources"sv).string();
 #else
         return find_prefix(LexicalPath(app_dir)).append("share/Lagom"sv).string();
@@ -90,6 +94,12 @@ ErrorOr<Vector<ByteString>> get_paths_for_helper_process(StringView process_name
     auto application_path = TRY(application_directory());
     Vector<ByteString> paths;
 
+#if defined(AK_OS_IOS)
+    // CMake emits iOS executables as application bundles. Keep each helper's
+    // Info.plist and executable together, and launch the executable inside the
+    // nested bundle rather than flattening it into the main application.
+    TRY(paths.try_append(ByteString::formatted("{0}/{1}.app/{1}", application_path, process_name)));
+#endif
 #if !defined(AK_OS_MACOS) && !defined(AK_OS_WINDOWS)
     auto prefix = find_prefix(LexicalPath(application_path));
     TRY(paths.try_append(LexicalPath::join(prefix.string(), libexec_path, process_name).string()));

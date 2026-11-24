@@ -129,11 +129,13 @@ ErrorOr<Vector<String>> FontDatabase::font_directories()
         "/res/fonts"_string,
     } };
 
-#    elif defined(AK_OS_MACOS)
+#    elif defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     return Vector<String> { {
         "/System/Library/Fonts"_string,
+#        if defined(AK_OS_MACOS)
         "/Library/Fonts"_string,
         TRY(String::formatted("{}/Library/Fonts"sv, Core::StandardPaths::home_directory())),
+#        endif
     } };
 
 #    elif defined(AK_OS_ANDROID)

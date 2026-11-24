@@ -156,7 +156,7 @@ pub unsafe extern "C" fn rust_gc_identity_hashes_destroy(table: *mut IdentityHas
 #[inline]
 pub unsafe fn identity_hash(heap_region_base: usize, cell: *const c_void) -> IdentityHash {
     let state = cell.cast::<u8>().cast_mut().wrapping_add(IDENTITY_HASH_STATE_OFFSET);
-    let compressed = CompressedAddress((cell.addr() >> COMPRESSED_POINTER_SHIFT) as u32);
+    let compressed = CompressedAddress(((cell.addr() - heap_region_base) >> COMPRESSED_POINTER_SHIFT) as u32);
     // SAFETY: The caller passes a live cell, whose header has the state byte, and which only this thread touches.
     unsafe {
         let value = state.read();
@@ -204,7 +204,7 @@ pub unsafe fn has_moved_since_hashed(cell: usize) -> bool {
 /// # Safety
 ///
 /// `heap` must be a live LibGC heap, used on this thread, and `cell` a cell of it that has_moved_since_hashed().
-pub unsafe fn forget_identity_hash(heap: *mut c_void, cell: usize) {
+pub unsafe fn forget_identity_hash(heap_region_base: usize, heap: *mut c_void, cell: usize) {
     // SAFETY: The caller passes a live heap.
-    unsafe { identity_hashes_of(heap) }.forget(CompressedAddress((cell >> COMPRESSED_POINTER_SHIFT) as u32));
+    unsafe { identity_hashes_of(heap) }.forget(CompressedAddress(((cell - heap_region_base) >> COMPRESSED_POINTER_SHIFT) as u32));
 }

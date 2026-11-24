@@ -353,7 +353,7 @@ impl EvacuationSet {
                     let Some(to) = self.forwarding_address(self.decompress(CompressedAddress(compressed))) else {
                         return false;
                     };
-                    slot.write((to >> COMPRESSED_POINTER_SHIFT) as u32);
+                    slot.write(((to - base) >> COMPRESSED_POINTER_SHIFT) as u32);
                 }
                 SlotKind::Value => {
                     let slot = slot.pointer::<u64>();
@@ -551,7 +551,7 @@ pub unsafe extern "C" fn rust_gc_evacuation_forward_cells(
             debug_assert!(set.evacuation_of(to).is_none(), "no cell moves into an evacuated block");
             let index = descriptor.cell_index(from);
             debug_assert!(evacuation.forwarding(index).is_none());
-            evacuation.forwarding[index.0].store((to >> COMPRESSED_POINTER_SHIFT) as u32, Ordering::Relaxed);
+            evacuation.forwarding[index.0].store(((to - set.layout.heap_region_base) >> COMPRESSED_POINTER_SHIFT) as u32, Ordering::Relaxed);
         }
     });
 }
@@ -583,8 +583,8 @@ pub unsafe extern "C" fn rust_gc_evacuation_move_cells(
                     let table = identity_hashes.get_or_insert_with(|| identity_hashes_of(set.heap));
                     state.write(table.did_move(
                         state.read(),
-                        CompressedAddress((from >> COMPRESSED_POINTER_SHIFT) as u32),
-                        CompressedAddress((to >> COMPRESSED_POINTER_SHIFT) as u32),
+                        CompressedAddress(((from - set.layout.heap_region_base) >> COMPRESSED_POINTER_SHIFT) as u32),
+                        CompressedAddress(((to - set.layout.heap_region_base) >> COMPRESSED_POINTER_SHIFT) as u32),
                     ));
                 }
             }

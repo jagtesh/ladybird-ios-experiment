@@ -21,11 +21,11 @@ use crate::layout_forward::heap_region_base;
 /// How far a cell's offset into the heap region is shifted right to compress it: cells are 8-byte aligned.
 pub const COMPRESSED_POINTER_SHIFT: u32 = 3;
 
-/// The size of the heap region, which a compressed pointer covers whatever its 32 bits are.
+/// The range representable by a 32-bit offset in units of the cell alignment. A configured heap region may use only a
+/// prefix of this range on targets with a smaller virtual address space.
 pub const COMPRESSED_POINTER_RANGE: u64 = 1 << (32 + COMPRESSED_POINTER_SHIFT);
 
-/// The compressed form of a pointer into the heap region. The region's base is aligned to its size, so the low 32 bits
-/// of the shifted address are the shifted offset, and compressing needs no base.
+/// The compressed form of a pointer into the heap region.
 #[inline(always)]
 fn compress_address(address: usize) -> u32 {
     debug_assert!(
@@ -33,7 +33,7 @@ fn compress_address(address: usize) -> u32 {
         "compressed pointers only point into the heap region"
     );
     debug_assert!(address.is_multiple_of(1 << COMPRESSED_POINTER_SHIFT));
-    (address >> COMPRESSED_POINTER_SHIFT) as u32
+    ((address - heap_region_base()) >> COMPRESSED_POINTER_SHIFT) as u32
 }
 
 /// The address a compressed pointer that is not null names, which is in the heap region whatever the 32 bits are.

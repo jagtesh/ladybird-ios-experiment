@@ -419,7 +419,7 @@ impl Allocator {
                 unsafe { (self.config.free_cell)(self.config.context, cell as *mut c_void, true) };
                 if moved_since_hashed {
                     // SAFETY: The cell is one of the heap's, and moved since it was hashed.
-                    unsafe { forget_identity_hash(self.config.heap, cell) };
+                    unsafe { forget_identity_hash(self.config.heap_region_base, self.config.heap, cell) };
                 }
                 bitmap::clear(self.allocated(block), index);
                 stats.collected_cells += 1;
