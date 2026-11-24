@@ -77,8 +77,13 @@ void platform_init(Optional<ByteString> ladybird_binary_path)
         auto app_dir = MUST(application_directory());
 #if defined(AK_OS_IOS)
         // The iOS package places fonts, themes, icons, and ladybird data at
-        // the root of Ladybird.app rather than in a desktop prefix.
-        return LexicalPath(app_dir).string();
+        // the root of Ladybird.app rather than in a desktop prefix. Helper
+        // executables live one level deeper in WebContent.app and sibling
+        // bundles, so walk out of that nested bundle before locating data.
+        auto bundle_path = LexicalPath(app_dir);
+        if (bundle_path.string().ends_with(".app"sv) && bundle_path.parent().string().ends_with(".app"sv))
+            return bundle_path.parent().string();
+        return bundle_path.string();
 #elif defined(AK_OS_MACOS)
         return LexicalPath(app_dir).parent().append("Resources"sv).string();
 #else
