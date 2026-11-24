@@ -21,6 +21,9 @@ public:
 private:
     virtual bool should_coordinate_browser_process() const override { return false; }
     virtual bool should_use_os_geolocation() const override { return true; }
+    // The Mach-backed iOS frontend cannot yet transfer a live page's backing
+    // stores reliably during a same-tab WebContent process swap.
+    virtual WebView::TabProcesses tab_processes() const override { return WebView::TabProcesses::PerTabWithoutSiteIsolation; }
     // UIPanGestureRecognizer reports the drag itself, but this bridge does not
     // synthesize momentum events after the user's finger lifts. Let the
     // compositor continue a flick using the velocity of the reported steps.
