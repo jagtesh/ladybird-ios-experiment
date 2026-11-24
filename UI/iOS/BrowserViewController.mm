@@ -41,6 +41,14 @@
 
 - (void)insertText:(NSString*)text
 {
+    // UIKeyInput reports the software keyboard's Return button as inserted
+    // text. Send it as a key event so single-line controls can perform their
+    // Enter default action (including submitting a form).
+    if ([text isEqualToString:@"\n"] || [text isEqualToString:@"\r"]) {
+        _webView->send_return();
+        return;
+    }
+
     auto* utf8 = text.UTF8String;
     if (!utf8)
         return;
@@ -110,6 +118,8 @@
     auto translation = [recognizer translationInView:self];
     auto location = [recognizer locationInView:self];
     auto scale = UIScreen.mainScreen.scale;
+    if (recognizer.state == UIGestureRecognizerStateBegan)
+        _lastPanTranslation = CGPointZero;
     auto delta = CGPointMake(translation.x - _lastPanTranslation.x, translation.y - _lastPanTranslation.y);
     auto phase = Web::ScrollGesturePhase::Ongoing;
     if (recognizer.state == UIGestureRecognizerStateEnded || recognizer.state == UIGestureRecognizerStateCancelled)

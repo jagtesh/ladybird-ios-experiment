@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/RefPtr.h>
 #include <AK/Utf16String.h>
 #import <Foundation/Foundation.h>
 #include <LibGfx/Bitmap.h>
@@ -12,6 +13,11 @@
 #include <UI/iOS/IOSWebView.h>
 
 namespace Ladybird::IOS {
+
+static void release_bitmap_provider(void* info, void const*, size_t)
+{
+    delete static_cast<RefPtr<Gfx::Bitmap>*>(info);
+}
 
 NonnullOwnPtr<WebView> WebView::create(Web::DevicePixelSize viewport_size, double device_pixel_ratio)
 {
@@ -92,6 +98,19 @@ void WebView::insert_text(Utf16String const& text)
     commit_text_from_input_method(text);
 }
 
+void WebView::send_return()
+{
+    for (auto type : { Web::KeyEvent::Type::KeyDown, Web::KeyEvent::Type::KeyUp }) {
+        Web::KeyEvent event {
+            .type = type,
+            .key = Web::UIEvents::KeyCode::Key_Return,
+            .code_point = '\n',
+            .should_insert_text = type == Web::KeyEvent::Type::KeyDown,
+        };
+        enqueue_input_event(move(event));
+    }
+}
+
 void WebView::delete_backward()
 {
     Web::KeyEvent event {
@@ -122,8 +141,16 @@ CGImageRef WebView::copy_current_frame() const
     if (!bitmap)
         return nullptr;
 
-    NSData* data = [NSData dataWithBytes:bitmap->scanline_u8(0) length:bitmap->data_size()];
-    auto provider = CGDataProviderCreateWithCFData((__bridge CFDataRef)data);
+    // Core Graphics may keep the provider alive after this method returns, so
+    // retain the bitmap for exactly as long as it can access the pixel data.
+    // Pointing the provider at the shareable bitmap avoids copying the whole
+    // Retina framebuffer for every presented frame.
+    auto* retained_bitmap = new RefPtr<Gfx::Bitmap>(bitmap);
+    auto provider = CGDataProviderCreateWithData(retained_bitmap, bitmap->scanline_u8(0), bitmap->data_size(), release_bitmap_provider);
+    if (!provider) {
+        delete retained_bitmap;
+        return nullptr;
+    }
     auto color_space = CGColorSpaceCreateDeviceRGB();
     auto image = CGImageCreate(bitmap->width(), bitmap->height(), 8, 32, bitmap->pitch(), color_space,
         static_cast<CGBitmapInfo>(kCGBitmapByteOrder32Little | static_cast<CGBitmapInfo>(kCGImageAlphaPremultipliedFirst)), provider, nullptr, false,

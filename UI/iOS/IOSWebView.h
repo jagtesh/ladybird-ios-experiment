@@ -22,6 +22,7 @@ public:
     void send_touch(Web::DevicePixelPoint, Web::MouseEvent::Type);
     void send_scroll(Web::DevicePixelPoint, double delta_x, double delta_y, Web::ScrollGesturePhase);
     void insert_text(Utf16String const&);
+    void send_return();
     void delete_backward();
 
     CGImageRef copy_current_frame() const CF_RETURNS_RETAINED;
