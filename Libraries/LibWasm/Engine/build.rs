@@ -45,6 +45,12 @@ fn main() {
     println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
     let architecture = env::var("CARGO_CFG_TARGET_ARCH").expect("CARGO_CFG_TARGET_ARCH");
     let os = env::var("CARGO_CFG_TARGET_OS").expect("CARGO_CFG_TARGET_OS");
+    // The AArch64 WebAssembly interpreter currently emits LSE atomics, while iOS 12 supports A7-class
+    // ARMv8.0 CPUs. Leave the WebAssembly API present but backed by its existing runtime-trap fallback until
+    // the interpreter gains an LL/SC atomic lowering for those devices.
+    if os == "ios" {
+        return;
+    }
     let object_format = match os.as_str() {
         "macos" | "ios" => flapc::ObjectFormat::MachO,
         "windows" => flapc::ObjectFormat::Coff,

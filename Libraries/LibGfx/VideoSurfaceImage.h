@@ -8,7 +8,7 @@
 
 #include <AK/Platform.h>
 
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 
 #    include <AK/Optional.h>
 #    include <AK/Vector.h>

@@ -84,7 +84,7 @@ private:
         // The process that was found to be the browser, which is not taken from the PID file alone.
         Optional<pid_t> browser_pid {};
     };
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     ErrorOr<HandoverResult> connect_as_client(pid_t pid, Vector<ByteString> const& raw_urls, NewWindow new_window, StringView profile_identity, AK::Duration handover_timeout);
     ErrorOr<void> connect_as_server();
 #else

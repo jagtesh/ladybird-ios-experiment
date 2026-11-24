@@ -7,12 +7,16 @@
 #include <AK/OwnPtr.h>
 #include <LibCore/IOSurface.h>
 
-#if !defined(AK_OS_MACOS)
-static_assert(false, "This file must only be used for macOS");
+#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
+static_assert(false, "This file must only be used on Apple platforms with IOSurface");
 #endif
 
 #import <CoreGraphics/CoreGraphics.h>
+#if defined(AK_OS_IOS)
+#    import <IOSurface/IOSurfaceRef.h>
+#else
 #import <IOSurface/IOSurface.h>
+#endif
 
 namespace Core {
 
@@ -237,7 +241,7 @@ void* IOSurfaceHandle::data_of_plane(size_t plane) const
 
 bool IOSurfaceHandle::lock_read_only() const
 {
-    return IOSurfaceLock(m_ref_wrapper->ref, kIOSurfaceLockReadOnly, nullptr) == kIOReturnSuccess;
+    return IOSurfaceLock(m_ref_wrapper->ref, kIOSurfaceLockReadOnly, nullptr) == KERN_SUCCESS;
 }
 
 void IOSurfaceHandle::unlock_read_only() const

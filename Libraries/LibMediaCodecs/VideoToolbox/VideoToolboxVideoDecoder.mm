@@ -279,13 +279,25 @@ DecoderErrorOr<VTDecompressionSessionRef> create_decompression_session(CodecID c
     if (dimensions.width < 1 || dimensions.height < 1 || video_frame_exceeds_limits(dimensions.width, dimensions.height))
         return DecoderError::with_description(DecoderErrorCategory::Corrupted, "Video frame size is outside the supported limits"sv);
 
-    VTRegisterSupplementalVideoDecoderIfAvailable(codec_type_from_codec_id(codec_id));
+#if defined(AK_OS_IOS)
+    if (@available(iOS 26.2, *))
+#endif
+        VTRegisterSupplementalVideoDecoderIfAvailable(codec_type_from_codec_id(codec_id));
 
     RetainedRef<CFMutableDictionaryRef> specification { CFDictionaryCreateMutable(kCFAllocatorDefault, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks) };
+#if defined(AK_OS_IOS)
+// These keys have been public on iOS since 8.0 (and are present in the iOS 12.4 SDK), but current SDKs
+// incorrectly annotate them as iOS 17. Keep using the old ABI while retaining availability diagnostics elsewhere.
+#    pragma clang diagnostic push
+#    pragma clang diagnostic ignored "-Wunguarded-availability-new"
+#endif
     if (format.requires_hardware_decoder)
         CFDictionarySetValue(specification.ref(), kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder, kCFBooleanTrue);
     else
         CFDictionarySetValue(specification.ref(), kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder, hardware_is_usable ? kCFBooleanTrue : kCFBooleanFalse);
+#if defined(AK_OS_IOS)
+#    pragma clang diagnostic pop
+#endif
 
     VTDecompressionSessionRef session = nullptr;
     if (VTDecompressionSessionCreate(kCFAllocatorDefault, format.description.ref(), specification.ref(), format.destination_attributes.ref(), callback, &session) != noErr)
@@ -296,8 +308,16 @@ DecoderErrorOr<VTDecompressionSessionRef> create_decompression_session(CodecID c
 bool session_uses_hardware_decoder(VTDecompressionSessionRef session)
 {
     RetainedRef<CFBooleanRef> uses_hardware;
+#if defined(AK_OS_IOS)
+// See create_decompression_session(): this symbol is available in the iOS 12 ABI despite the current SDK annotation.
+#    pragma clang diagnostic push
+#    pragma clang diagnostic ignored "-Wunguarded-availability-new"
+#endif
     if (VTSessionCopyProperty(session, kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder, kCFAllocatorDefault, uses_hardware.out()) != noErr)
         return false;
+#if defined(AK_OS_IOS)
+#    pragma clang diagnostic pop
+#endif
     return uses_hardware.ref() != nullptr && CFBooleanGetValue(uses_hardware.ref());
 }
 

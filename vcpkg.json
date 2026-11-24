@@ -10,6 +10,13 @@
     },
     {
       "name": "angle",
+      "platform": "ios",
+      "features": [
+        "metal"
+      ]
+    },
+    {
+      "name": "angle",
       "platform": "linux | windows | android | bsd"
     },
     "brotli",
@@ -75,6 +82,14 @@
         "icu"
       ]
     },
+    {
+      "name": "harfbuzz",
+      "platform": "ios",
+      "features": [
+        "coretext",
+        "icu"
+      ]
+    },
     "icu",
     {
       "name": "libavif",
@@ -96,12 +111,21 @@
     "libpsl",
     {
       "name": "libedit",
-      "platform": "!windows & !android"
+      "platform": "!windows & !android & !ios"
     },
     {
       "name": "libwebp",
+      "platform": "!ios",
       "features": [
         "anim",
+        "libwebpmux",
+        "simd"
+      ]
+    },
+    {
+      "name": "libwebp",
+      "platform": "ios",
+      "features": [
         "libwebpmux",
         "simd"
       ]
@@ -208,6 +232,16 @@
       "features": [
         "metal",
         "fontconfig",
+        "harfbuzz",
+        "icu"
+      ]
+    },
+    {
+      "name": "skia",
+      "platform": "ios",
+      "default-features": false,
+      "features": [
+        "metal",
         "harfbuzz",
         "icu"
       ]

@@ -7,7 +7,7 @@
 #include <LibIPC/StartupTransport.h>
 #include <LibIPC/Transport.h>
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 #    include <LibIPC/TransportBootstrapMach.h>
 #else
 #    include <LibCore/SystemServerTakeover.h>
@@ -19,7 +19,7 @@
 
 namespace IPC {
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 
 ErrorOr<NonnullOwnPtr<Transport>> take_over_startup_transport(StringView mach_server_name)
 {

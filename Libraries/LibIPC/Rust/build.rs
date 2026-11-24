@@ -35,8 +35,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let mut sources = vec!["src/cpp_mach_transport.rs"];
-    // NB: The bootstrap of a helper's transport only exists on macOS.
-    if env::var("CARGO_CFG_TARGET_OS")? == "macos" {
+    // Apple helpers bootstrap their Mach transport through launchd.
+    if matches!(env::var("CARGO_CFG_TARGET_OS")?.as_str(), "macos" | "ios") {
         sources.push("src/cpp_mach_bootstrap.rs");
     }
     let mut builder = cbindgen::Builder::new().with_config(config);

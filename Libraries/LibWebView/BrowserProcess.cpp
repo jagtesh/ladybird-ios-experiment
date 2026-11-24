@@ -13,7 +13,7 @@
 #include <LibFileSystem/FileSystem.h>
 #include <LibIPC/ConnectionToServer.h>
 #include <LibIPC/Transport.h>
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 #    include <LibCore/MachPort.h>
 #    include <LibIPC/TransportBootstrapMach.h>
 #endif
@@ -22,7 +22,7 @@
 #include <LibWebView/URL.h>
 #include <LibWebView/Utilities.h>
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 #    include <sys/proc.h>
 #    include <sys/sysctl.h>
 #endif
@@ -58,7 +58,7 @@ static Optional<UnixDateTime> start_time_of_browser_with(StringView pid_path)
     auto pid_file_status = Core::File::stat(pid_path);
     if (pid_file_status.is_error())
         return {};
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     return UnixDateTime::from_unix_timespec(pid_file_status.value().st_mtimespec);
 #elif !defined(AK_OS_WINDOWS)
     return UnixDateTime::from_unix_timespec(pid_file_status.value().st_mtim);
@@ -103,7 +103,7 @@ static bool process_is_gone(pid_t pid)
         return true;
 
     // NB: A process that has ended keeps its PID until its parent takes note, and a parent that is stuck never does.
-#    if defined(AK_OS_MACOS)
+#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     struct kinfo_proc info {};
     size_t size = sizeof(info);
     int name[] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, pid };
@@ -122,7 +122,7 @@ static bool process_is_gone(pid_t pid)
     return false;
 }
 
-#    if defined(AK_OS_MACOS)
+#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 // Whether the process with this PID was there when the file was written. A browser writes its PID file after it
 // starts, so a process that started later only got the PID of a browser that is gone. We only say yes when we know.
 static bool process_may_have_written_file(pid_t pid, StringView path)
@@ -141,7 +141,7 @@ static bool process_may_have_written_file(pid_t pid, StringView path)
 }
 #    endif
 
-#    if !defined(AK_OS_MACOS)
+#    if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
 // Whether the process with this PID can be a browser, as far as we can tell. A process that runs another program is
 // not, and only got the PID of a browser that is gone.
 static bool process_may_be_a_browser([[maybe_unused]] pid_t pid)
@@ -285,7 +285,7 @@ ErrorOr<BrowserProcess::ProcessDisposition> BrowserProcess::connect(Vector<ByteS
         auto timeout = user_wants_to_replace_browser
             ? replaced_browser_handover_timeout
             : max(handover_timeout, remaining_startup_time_of_browser(start_time));
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
         auto result = TRY(connect_as_client(*pid, raw_urls, new_window, profile_identity, timeout));
 #else
         auto result_or_error = connect_as_client(socket_path, raw_urls, new_window, timeout);
@@ -313,7 +313,7 @@ ErrorOr<BrowserProcess::ProcessDisposition> BrowserProcess::connect(Vector<ByteS
         if (result.handover == Handover::Done)
             return ProcessDisposition::ExitProcess;
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
         // NB: A browser that is ending lets go of its Mach server a while before it removes its PID file. So a process
         //     that is in the PID file without a server may be that browser, and it gets a moment to end. One that is
         //     still there after that has the profile and cannot be reached, like an unresponsive browser. A process
@@ -365,7 +365,7 @@ ErrorOr<BrowserProcess::ProcessDisposition> BrowserProcess::connect(Vector<ByteS
             return removal.release_error();
     }
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     TRY(connect_as_server());
 #else
     TRY(connect_as_server(socket_path));
@@ -408,7 +408,7 @@ static BrowserProcess::Handover hand_over(UIProcessClient& client, Vector<ByteSt
     return BrowserProcess::Handover::BrowserIsGone;
 }
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 ErrorOr<BrowserProcess::HandoverResult> BrowserProcess::connect_as_client(pid_t pid, Vector<ByteString> const& raw_urls, NewWindow new_window, StringView profile_identity, AK::Duration handover_timeout)
 {
     // NB: Only the browser of this profile with this PID has a server of this name. A PID file that an earlier browser
@@ -457,7 +457,7 @@ ErrorOr<BrowserProcess::HandoverResult> BrowserProcess::connect_as_client(ByteSt
 }
 #endif
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 ErrorOr<void> BrowserProcess::connect_as_server()
 {
     Application::the().set_browser_process_transport_handler([this](auto transport) {
@@ -503,7 +503,7 @@ void BrowserProcess::accept_transport(NonnullOwnPtr<IPC::Transport> transport)
 
 BrowserProcess::~BrowserProcess()
 {
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     Application::the().set_browser_process_transport_handler({});
 #endif
 

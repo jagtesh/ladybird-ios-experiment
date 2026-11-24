@@ -15,10 +15,31 @@ if (NOT RUSTC_WRAPPER)
 endif()
 
 if (NOT DEFINED CACHE{RUST_TARGET_TRIPLE})
-    execute_process(COMMAND "${RUST_RUSTC}" -vV OUTPUT_VARIABLE rustc_verbose)
-    string(REGEX MATCH "host: ([^\n]+)" _ "${rustc_verbose}")
-    string(STRIP "${CMAKE_MATCH_1}" host_triple)
-    set(RUST_TARGET_TRIPLE "${host_triple}" CACHE INTERNAL "Rust target triple")
+    if (IOS)
+        if (NOT CMAKE_OSX_ARCHITECTURES STREQUAL "arm64")
+            message(FATAL_ERROR "The iOS port currently supports only the arm64 device architecture")
+        endif()
+        set(RUST_TARGET_TRIPLE "aarch64-apple-ios" CACHE STRING "Rust target triple")
+    else()
+        execute_process(COMMAND "${RUST_RUSTC}" -vV OUTPUT_VARIABLE rustc_verbose)
+        string(REGEX MATCH "host: ([^\n]+)" _ "${rustc_verbose}")
+        string(STRIP "${CMAKE_MATCH_1}" host_triple)
+        set(RUST_TARGET_TRIPLE "${host_triple}" CACHE STRING "Rust target triple")
+    endif()
+endif()
+
+if (IOS)
+    execute_process(
+        COMMAND "${RUST_RUSTC}" --print target-libdir --target "${RUST_TARGET_TRIPLE}"
+        OUTPUT_VARIABLE rust_target_libdir
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        RESULT_VARIABLE rust_target_result
+    )
+    if (NOT rust_target_result EQUAL 0 OR NOT IS_DIRECTORY "${rust_target_libdir}")
+        message(FATAL_ERROR
+            "Rust standard libraries for ${RUST_TARGET_TRIPLE} are not installed. "
+            "Install the pinned Rust toolchain's aarch64-apple-ios target before configuring Ladybird.")
+    endif()
 endif()
 
 # Compiler flags shared by Rust libraries, binaries, and tests.
@@ -387,7 +408,15 @@ function(_rust_crate_common_setup)
         "CARGO_BUILD_RUSTC=${RUST_RUSTC}"
     )
 
-    list(APPEND cargo_env "CARGO_TARGET_${target_upper}_RUSTFLAGS=${RUSTC_TARGET_FLAGS}")
+    set(cargo_rustflags "${RUSTC_TARGET_FLAGS}")
+    if (IOS AND CMAKE_OSX_SYSROOT)
+        string(APPEND cargo_rustflags " -Clink-arg=-isysroot -Clink-arg=${CMAKE_OSX_SYSROOT}")
+        list(APPEND cargo_env
+            "CFLAGS_${target_underscore}=-isysroot ${CMAKE_OSX_SYSROOT} -miphoneos-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}"
+            "CXXFLAGS_${target_underscore}=-isysroot ${CMAKE_OSX_SYSROOT} -miphoneos-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}"
+        )
+    endif()
+    list(APPEND cargo_env "CARGO_TARGET_${target_upper}_RUSTFLAGS=${cargo_rustflags}")
 
     # The optimized builds otherwise leave out every debug assertion, which then runs only in unit tests. A sanitizer
     # build is one that is run to find bugs, so it checks them too.
@@ -426,10 +455,14 @@ function(_rust_crate_common_setup)
         )
     endif()
 
-    if (APPLE AND CMAKE_OSX_SYSROOT)
+    # SDKROOT also affects Cargo's host build scripts. For an iOS cross build,
+    # pass the SDK only through target-specific compiler and linker flags above.
+    if (APPLE AND NOT IOS AND CMAKE_OSX_SYSROOT)
         list(APPEND cargo_env "SDKROOT=${CMAKE_OSX_SYSROOT}")
     endif()
-    if (APPLE AND CMAKE_OSX_DEPLOYMENT_TARGET)
+    if (IOS AND CMAKE_OSX_DEPLOYMENT_TARGET)
+        list(APPEND cargo_env "IPHONEOS_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}")
+    elseif (APPLE AND CMAKE_OSX_DEPLOYMENT_TARGET)
         list(APPEND cargo_env "MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}")
     endif()
 

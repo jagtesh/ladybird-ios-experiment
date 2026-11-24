@@ -116,9 +116,30 @@ private:
     self.provider->did_change_authorization();
 }
 
+#if defined(AK_OS_IOS)
+- (void)locationManager:(CLLocationManager*) [[maybe_unused]] manager didChangeAuthorizationStatus:(CLAuthorizationStatus) [[maybe_unused]] status
+{
+    if (!self.provider)
+        return;
+
+    self.provider->did_change_authorization();
+}
+#endif
+
 @end
 
 namespace Core {
+
+static CLAuthorizationStatus authorization_status(CLLocationManager* location_manager)
+{
+#if defined(AK_OS_IOS)
+    if (@available(iOS 14.0, *))
+        return location_manager.authorizationStatus;
+    return [CLLocationManager authorizationStatus];
+#else
+    return location_manager.authorizationStatus;
+#endif
+}
 
 GeolocationCoordinates GeolocationProviderCoreLocation::coordinates_from_location(CLLocation* location)
 {
@@ -173,7 +194,7 @@ bool GeolocationProviderCoreLocation::location_access_authorized() const
     if (![CLLocationManager locationServicesEnabled])
         return false;
 
-    auto authorization_status = m_location_manager.authorizationStatus;
+    auto authorization_status = Core::authorization_status(m_location_manager);
 #if defined(AK_OS_IOS)
     return authorization_status == kCLAuthorizationStatusAuthorizedAlways
         || authorization_status == kCLAuthorizationStatusAuthorizedWhenInUse;
@@ -187,14 +208,14 @@ ErrorOr<GeolocationProvider::RequestId, GeolocationError> GeolocationProviderCor
     if (![CLLocationManager locationServicesEnabled])
         return location_access_not_authorized_error();
 
-    if (m_location_manager.authorizationStatus != kCLAuthorizationStatusNotDetermined && !location_access_authorized())
+    if (authorization_status(m_location_manager) != kCLAuthorizationStatusNotDetermined && !location_access_authorized())
         return location_access_not_authorized_error();
 
     auto request_id = m_next_request_id++;
     auto should_request_location = m_current_position_requests.is_empty();
     m_current_position_requests.set(request_id, PositionRequest { move(on_success), move(on_error) });
 
-    if (m_location_manager.authorizationStatus == kCLAuthorizationStatusNotDetermined)
+    if (authorization_status(m_location_manager) == kCLAuthorizationStatusNotDetermined)
         [m_location_manager requestWhenInUseAuthorization];
     else if (should_request_location)
         [m_location_manager requestLocation];
@@ -216,7 +237,7 @@ ErrorOr<GeolocationProvider::WatchId, GeolocationError> GeolocationProviderCoreL
     if (![CLLocationManager locationServicesEnabled])
         return location_access_not_authorized_error();
 
-    auto authorization_status = m_location_manager.authorizationStatus;
+    auto authorization_status = Core::authorization_status(m_location_manager);
     if (authorization_status != kCLAuthorizationStatusNotDetermined && !location_access_authorized())
         return location_access_not_authorized_error();
 
@@ -278,7 +299,7 @@ GeolocationAuthorization GeolocationProviderCoreLocation::authorization() const
 {
     if (![CLLocationManager locationServicesEnabled])
         return GeolocationAuthorization::Denied;
-    if (m_location_manager.authorizationStatus == kCLAuthorizationStatusNotDetermined)
+    if (authorization_status(m_location_manager) == kCLAuthorizationStatusNotDetermined)
         return GeolocationAuthorization::NotDetermined;
     return location_access_authorized() ? GeolocationAuthorization::Authorized : GeolocationAuthorization::Denied;
 }

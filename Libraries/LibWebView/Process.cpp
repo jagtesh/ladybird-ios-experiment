@@ -21,8 +21,11 @@
 
 #include <fcntl.h>
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 #    include <LibIPC/TransportBootstrapMach.h>
+#endif
+
+#if defined(AK_OS_MACOS)
 #    include <LibWebView/ProcessReaper.h>
 #    include <LibWebView/Utilities.h>
 #endif
@@ -75,7 +78,7 @@ Process::~Process()
     // NB: A helper that never made it into the ProcessManager would run on untracked, so it is ended instead.
     if (m_process.has_value() && m_child_id == 0) {
         (void)Core::Process::terminate_process(m_pid, Core::Process::TerminationMode::Forceful);
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
         Application::transport_bootstrap_server().unregister_child_transport(m_pid);
 #endif
     }
@@ -207,7 +210,7 @@ static void apply_helper_spawn_options([[maybe_unused]] ProcessType type, Core::
     // Ctrl+C in the terminal that the Browser was started from must reach only the Browser, which ends its helpers once
     // it has quit. A helper that died of it first would look like a crash to a Browser that is still running.
     spawn_options.new_process_group = true;
-#if defined(AK_OS_MACOS) || defined(AK_OS_LINUX)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS) || defined(AK_OS_LINUX)
     spawn_options.environment = Process::helper_process_environment(type);
 #endif
 
@@ -260,12 +263,12 @@ ErrorOr<Process::ProcessAndIPCTransport> Process::spawn_and_connect_to_process(P
         if (!process.has_value())
             return;
         (void)Core::Process::terminate_process(process->pid(), Core::Process::TerminationMode::Forceful);
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
         Application::transport_bootstrap_server().unregister_child_transport(process->pid());
 #endif
     } };
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     auto port_a_recv = TRY(Core::MachPort::create_with_right(Core::MachPort::PortRight::Receive));
     auto port_a_send = TRY(port_a_recv.insert_right(Core::MachPort::MessageRight::MakeSend));
     auto port_b_recv = TRY(Core::MachPort::create_with_right(Core::MachPort::PortRight::Receive));
@@ -276,7 +279,9 @@ ErrorOr<Process::ProcessAndIPCTransport> Process::spawn_and_connect_to_process(P
 
     MutexLocker child_registration_locker(Application::transport_bootstrap_server().child_registration_lock());
     process = TRY(Core::Process::spawn(spawn_options));
+#if defined(AK_OS_MACOS)
     watch_with_process_reaper(process->pid());
+#endif
 
     Application::transport_bootstrap_server().register_child_transport(process->pid(), IPC::TransportBootstrapMachPorts { move(port_b_recv), move(port_a_send) });
 

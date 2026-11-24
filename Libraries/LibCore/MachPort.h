@@ -68,7 +68,7 @@ public:
     ErrorOr<MachPort> insert_right(MessageRight);
     ErrorOr<MachPort> copy_send_right() const;
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     // https://opensource.apple.com/source/launchd/launchd-842.92.1/liblaunch/bootstrap.h.auto.html
     static ErrorOr<MachPort> look_up_from_bootstrap_server(ByteString const& service_name);
     ErrorOr<void> register_with_bootstrap_server(ByteString const& service_name);

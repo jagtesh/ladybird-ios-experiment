@@ -35,7 +35,7 @@ add_executable(WebContent main.cpp)
 
 if (LINUX)
     target_sources(WebContent PRIVATE ../RendererSandboxLinux.cpp)
-elseif (APPLE)
+elseif (APPLE AND NOT IOS)
     target_sources(WebContent PRIVATE ../RendererSandboxMacOS.cpp)
 else()
     target_sources(WebContent PRIVATE ../RendererSandboxUnimplemented.cpp)

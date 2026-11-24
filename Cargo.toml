@@ -61,6 +61,10 @@ opt-level = 3
 [profile.test]
 debug = "line-tables-only"
 
+[patch.crates-io]
+# nix 0.26 exposes macOS kernel-control sockets on iOS, but libc correctly omits those private kernel APIs there.
+nix = { path = "ThirdParty/nix-0.26.4" }
+
 [workspace.lints.rust]
 unexpected_cfgs = { level = "deny", check-cfg = ["cfg(ladybird_gc_lints)"] }
 

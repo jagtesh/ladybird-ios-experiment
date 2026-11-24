@@ -7,7 +7,7 @@ add_executable(VideoDecoderServer main.cpp)
 
 if (LINUX)
     target_sources(VideoDecoderServer PRIVATE SandboxLinux.cpp)
-elseif (APPLE)
+elseif (APPLE AND NOT IOS)
     target_sources(VideoDecoderServer PRIVATE SandboxMacOS.cpp)
 else()
     target_sources(VideoDecoderServer PRIVATE SandboxUnimplemented.cpp)

@@ -189,7 +189,7 @@ static void remove_website(Core::Directory const& directory, StringView report_n
 
 static timespec modified_time(struct stat const& status)
 {
-#    if defined(AK_OS_MACOS)
+#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     return status.st_mtimespec;
 #    else
     return status.st_mtim;

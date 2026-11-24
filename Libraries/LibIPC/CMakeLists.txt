@@ -18,12 +18,9 @@ if (APPLE)
     import_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME libipc_rust FEATURES allocator cpp_transport FFI_HEADER RustFFI.h)
     list(APPEND SOURCES
         AttachmentMachPort.cpp
-        TransportMachPort.cpp)
-    if (NOT IOS)
-        list(APPEND SOURCES
-            MachBootstrapListener.cpp
-            TransportBootstrapMach.cpp)
-    endif()
+        TransportMachPort.cpp
+        MachBootstrapListener.cpp
+        TransportBootstrapMach.cpp)
 elseif (UNIX)
     list(APPEND SOURCES
         Attachment.cpp

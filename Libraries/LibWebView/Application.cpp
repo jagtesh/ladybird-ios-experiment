@@ -91,7 +91,7 @@
 #    include <LibWebView/TerminalWebView.h>
 #endif
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 #    include <LibIPC/MachBootstrapListener.h>
 #    include <LibIPC/Transport.h>
 #    include <LibIPC/TransportBootstrapMach.h>
@@ -231,7 +231,7 @@ Application::~Application()
         Core::EventLoop::unregister_signal(handler);
 #endif
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     // Stop bootstrap callbacks before destroying the state they use.
     m_mach_port_server.clear();
 #endif
@@ -463,7 +463,7 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     args_parser.add_option(profile_process, "Profile the given process name (WebContent, RequestServer, etc.)", "profile-process", 0, "process-name");
     args_parser.add_option(profile_tool, "Select the profiler to use: 'callgrind' (default) or 'cpu'", "profile-tool", 0, "tool");
     args_parser.add_option(profile_output, "Write CPU profiler output to the given path", "profile-output", 0, "path");
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     args_parser.add_option(webdriver_browser_endpoint, "Mach server name for the browser's WebDriver IPC", "webdriver-browser-mach-server-name", 0, "name", Core::ArgsParser::OptionHideMode::CommandLineAndMarkdown);
 #else
     args_parser.add_option(webdriver_browser_endpoint, "Path to WebDriver IPC for the browser", "webdriver-browser-path", 0, "path", Core::ArgsParser::OptionHideMode::CommandLineAndMarkdown);
@@ -669,7 +669,7 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
         m_event_loop = &create_platform_event_loop();
 
     auto profile_identity = Profile::routing_identifier(profile().paths().identity);
-    create_mach_port_server(profile_identity);
+    TRY(create_mach_port_server(profile_identity));
 
     m_browser_process = make<BrowserProcess>();
     if (coordinate_browser_process) {
@@ -832,11 +832,13 @@ ErrorOr<void> Application::create_profile([[maybe_unused]] Optional<StringView> 
     return {};
 }
 
-void Application::create_mach_port_server([[maybe_unused]] ByteString const& profile_identity)
+ErrorOr<void> Application::create_mach_port_server([[maybe_unused]] ByteString const& profile_identity)
 {
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     auto mach_process_name = ByteString::formatted("Ladybird-{}", profile_identity);
     m_mach_port_server = make<IPC::MachBootstrapListener>(mach_server_name_for_process(mach_process_name, Core::System::getpid()));
+    if (!m_mach_port_server->is_initialized())
+        return Error::from_string_literal("Could not register the Mach bootstrap listener");
     set_mach_server_name(m_mach_port_server->server_port_name());
 
     m_mach_port_server->on_bootstrap_request = [this](IPC::MachBootstrapListener::BootstrapRequest request) {
@@ -867,6 +869,7 @@ void Application::create_mach_port_server([[maybe_unused]] ByteString const& pro
             });
     };
 #endif
+    return {};
 }
 
 ByteString Application::content_blocker_list_path(StringView identifier) const
@@ -2640,7 +2643,7 @@ void Application::set_process_task_name_port(pid_t pid, Core::MachPort&& port)
 }
 #endif
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 void Application::set_browser_process_transport_handler(Function<void(NonnullOwnPtr<IPC::Transport>)> handler)
 {
     m_on_browser_process_transport = move(handler);
@@ -2654,7 +2657,7 @@ Optional<Process&> Application::find_process(pid_t pid)
 
 void Application::process_did_exit(Process&& process, Optional<int>)
 {
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     // A helper that exits before it fetches its transport leaves its ports registered. Holding them would keep the
     // other end of the transport from noticing that the helper is gone.
     m_transport_bootstrap_server.unregister_child_transport(process.pid());

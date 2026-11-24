@@ -59,7 +59,12 @@ endfunction()
 # RUSTC_TARGET_CPU_FLAGS names the same CPU for rustc, so that Rust code runs on the instruction set C++ code does.
 if (LADYBIRD_BASELINE_CPU_TARGET)
     # Binaries that run on other machines, and ccache caches that different runners share, need a common architecture.
-    if (APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
+    if (IOS AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
+        # arm64 iOS begins with the A7. Do not let a host Apple-silicon baseline
+        # introduce instructions that the target iPad cannot execute.
+        add_cxx_compile_options(-mcpu=apple-a7)
+        set(RUSTC_TARGET_CPU_FLAGS -Ctarget-cpu=apple-a7)
+    elseif (APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
         add_cxx_compile_options(-mcpu=apple-m1)
         set(RUSTC_TARGET_CPU_FLAGS -Ctarget-cpu=apple-m1)
     elseif (CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
@@ -108,6 +113,13 @@ add_cxx_compile_options(-Wno-unused-command-line-argument)
 add_cxx_only_compile_options(-Wno-user-defined-literals)
 
 add_cxx_compile_options(-Werror)
+
+if (IOS AND CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
+    # Xcode 27's libc++ emits a preprocessor warning for deployment targets
+    # below iOS 15. Ladybird deliberately targets iOS 12 for this jailbreak
+    # build; availability attributes still reject uses of newer runtime APIs.
+    add_cxx_only_compile_options("-Wno-#warnings")
+endif()
 
 if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     add_cxx_compile_options(-Wpadded-bitfield)
@@ -242,7 +254,10 @@ if (LINUX)
 endif()
 
 if (APPLE)
-    list(APPEND CMAKE_PREFIX_PATH /opt/homebrew)
+    if (NOT IOS)
+        # Host Homebrew packages must never satisfy a dependency in a cross build.
+        list(APPEND CMAKE_PREFIX_PATH /opt/homebrew)
+    endif()
     add_cxx_link_options(LINKER:-dead_strip)
 
     # The debug info of LTO code lives in the objects the linker generates, which it deletes after linking unless told

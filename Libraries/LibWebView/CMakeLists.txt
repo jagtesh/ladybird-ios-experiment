@@ -107,7 +107,7 @@ set(SOURCES
     WorkerAgentManager.cpp
 )
 
-if (APPLE)
+if (APPLE AND NOT IOS)
     list(APPEND SOURCES
         CrashReportPOSIX.cpp
         MediaSessionPlatformBackendMacOS.mm
@@ -195,7 +195,7 @@ if (LINUX)
     endif()
 endif()
 
-if (APPLE)
+if (APPLE AND NOT IOS)
     target_link_libraries(LibWebView PRIVATE "-framework AppKit" "-framework CoreServices" "-framework Foundation" "-framework MediaPlayer" "-framework UserNotifications")
 endif()
 

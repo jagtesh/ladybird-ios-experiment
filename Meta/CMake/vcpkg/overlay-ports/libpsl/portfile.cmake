@@ -27,6 +27,12 @@ if(RUNTIME_OPTIONS STREQUAL "")
     message(FATAL_ERROR "At least one of libidn2 and libicu should be selected.")
 endif()
 
+if(VCPKG_CROSSCOMPILING AND VCPKG_TARGET_IS_IOS)
+    # libpsl builds psl-make-dafsa for the build machine while cross-compiling.
+    # vcpkg normally disables native compilers for Meson cross builds.
+    set(VCPKG_MESON_NATIVE_FILE "${CMAKE_CURRENT_LIST_DIR}/native-clang.ini")
+endif()
+
 vcpkg_configure_meson(
     SOURCE_PATH "${SOURCE_PATH}"
     OPTIONS

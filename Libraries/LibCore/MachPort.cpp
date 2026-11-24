@@ -17,7 +17,17 @@ extern "C" {
 
 #if defined(AK_OS_MACOS)
 #    include <bootstrap.h>
+#elif defined(AK_OS_IOS)
+// The iOS SDK's <mach/bootstrap.h> is intentionally empty, although these
+// launchd bootstrap functions remain exported by libSystem.
+extern "C" {
+kern_return_t bootstrap_register(mach_port_t, char*, mach_port_t);
+kern_return_t bootstrap_look_up(mach_port_t, char const*, mach_port_t*);
+char const* bootstrap_strerror(kern_return_t);
+}
 #endif
+
+#include <string.h>
 
 namespace Core {
 
@@ -54,7 +64,7 @@ Error mach_error_to_error(kern_return_t error)
     return Error::from_string_view(err_view);
 }
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 static Error bootstrap_error_to_error(kern_return_t error)
 {
     char const* err_string = bootstrap_strerror(error);
@@ -149,7 +159,7 @@ ErrorOr<MachPort> MachPort::copy_send_right() const
     return MachPort(PortRight::Send, m_port);
 }
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 
 #    pragma GCC diagnostic push
 #    pragma GCC diagnostic ignored "-Wdeprecated-declarations"
@@ -157,10 +167,21 @@ ErrorOr<MachPort> MachPort::copy_send_right() const
 
 ErrorOr<void> MachPort::register_with_bootstrap_server(ByteString const& service_name)
 {
+#    if defined(AK_OS_IOS)
+    // launchd's bootstrap name_t ABI is a 128-byte buffer, but iOS omits the
+    // otherwise-public typedef and declarations from its SDK headers.
+    char name[128] {};
+    if (service_name.length() >= sizeof(name))
+        return Error::from_errno(E2BIG);
+    memcpy(name, service_name.characters(), service_name.length());
+    auto* bootstrap_name = name;
+#    else
     if (service_name.length() > sizeof(name_t) - 1)
         return Error::from_errno(E2BIG);
+    auto* bootstrap_name = const_cast<char*>(service_name.characters());
+#    endif
 
-    auto const ret = bootstrap_register(bootstrap_port, const_cast<char*>(service_name.characters()), m_port);
+    auto const ret = bootstrap_register(bootstrap_port, bootstrap_name, m_port);
     if (ret != KERN_SUCCESS) {
         dbgln("Unable to register {} with bootstrap on port {:p}", service_name, m_port);
         return bootstrap_error_to_error(ret);
@@ -172,11 +193,20 @@ ErrorOr<void> MachPort::register_with_bootstrap_server(ByteString const& service
 
 ErrorOr<MachPort> MachPort::look_up_from_bootstrap_server(ByteString const& service_name)
 {
+#    if defined(AK_OS_IOS)
+    char name[128] {};
+    if (service_name.length() >= sizeof(name))
+        return Error::from_errno(E2BIG);
+    memcpy(name, service_name.characters(), service_name.length());
+    auto const* bootstrap_name = name;
+#    else
     if (service_name.length() > sizeof(name_t) - 1)
         return Error::from_errno(E2BIG);
+    auto const* bootstrap_name = service_name.characters();
+#    endif
 
     mach_port_t port = MACH_PORT_NULL;
-    auto const ret = bootstrap_look_up(bootstrap_port, service_name.characters(), &port);
+    auto const ret = bootstrap_look_up(bootstrap_port, bootstrap_name, &port);
     if (ret != KERN_SUCCESS) {
         dbgln("Unable to look up service {} in bootstrap", service_name);
         return bootstrap_error_to_error(ret);

@@ -10,7 +10,7 @@
 #include <LibWebView/PermissionManager.h>
 #include <LibWebView/ViewImplementation.h>
 #include <LibWebView/WebDriverBrowserConnection.h>
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 #    include <LibIPC/TransportBootstrapMach.h>
 #else
 #    include <LibCore/Socket.h>
@@ -20,7 +20,7 @@ namespace WebView {
 
 ErrorOr<NonnullRefPtr<WebDriverBrowserConnection>> WebDriverBrowserConnection::connect(ByteString const& webdriver_endpoint)
 {
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     auto transport_ports = TRY(IPC::bootstrap_transport_from_mach_server(webdriver_endpoint));
     auto transport = make<IPC::Transport>(move(transport_ports.receive_right), move(transport_ports.send_right));
 #else

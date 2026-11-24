@@ -5,7 +5,21 @@ include("Meta/CMake/environment.cmake")
 # vcpkg flags depend on what linker we are using
 include("Meta/CMake/use_linker.cmake")
 
-if (APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+# A toolchain file is loaded by project(), below, so CMAKE_SYSTEM_NAME is not
+# necessarily available yet. Recognize the in-tree iOS toolchain here as well
+# to avoid applying the host macOS defaults to its compiler checks.
+set(ladybird_configuring_ios OFF)
+if (CMAKE_SYSTEM_NAME STREQUAL "iOS"
+    OR CMAKE_TOOLCHAIN_FILE MATCHES "ios\\.toolchain\\.cmake$"
+    OR VCPKG_CHAINLOAD_TOOLCHAIN_FILE MATCHES "ios\\.toolchain\\.cmake$")
+    set(ladybird_configuring_ios ON)
+endif()
+
+if (ladybird_configuring_ios)
+    if (NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(CMAKE_OSX_DEPLOYMENT_TARGET 12.0)
+    endif()
+elseif (APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET 14.4)
 endif()
 
@@ -14,8 +28,12 @@ if (CMAKE_TOOLCHAIN_FILE MATCHES "vcpkg.cmake$")
     set(CMAKE_PROJECT_ladybird_INCLUDE_BEFORE "Meta/CMake/vcpkg/generate_vcpkg_toolchain_variables.cmake")
 endif()
 
-if (APPLE AND NOT CMAKE_OSX_SYSROOT)
-    set(CMAKE_OSX_SYSROOT macosx)
+if (NOT CMAKE_OSX_SYSROOT)
+    if (ladybird_configuring_ios)
+        set(CMAKE_OSX_SYSROOT iphoneos)
+    elseif (APPLE)
+        set(CMAKE_OSX_SYSROOT macosx)
+    endif()
 endif()
 
 project(ladybird
@@ -27,6 +45,12 @@ project(ladybird
 
 if (ANDROID OR IOS)
     set(BUILD_SHARED_LIBS OFF)
+endif()
+
+# AK distinguishes iOS from macOS with this project-level platform define;
+# AppleClang's iOS target triple alone does not define __IOS__.
+if (IOS)
+    add_compile_definitions(__IOS__)
 endif()
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)

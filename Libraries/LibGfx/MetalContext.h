@@ -6,8 +6,8 @@
 
 #pragma once
 
-#if !defined(AK_OS_MACOS)
-static_assert(false, "This file must only be used for macOS");
+#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
+static_assert(false, "This file must only be used on Apple platforms with Metal and IOSurface");
 #endif
 
 #include <AK/Forward.h>

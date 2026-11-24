@@ -47,9 +47,12 @@ static int memfd_create(char const* name, unsigned int flags)
 extern char** environ;
 #endif
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 #    include <LibCore/MachPort.h>
 #    include <mach/mach.h>
+#endif
+
+#if defined(AK_OS_MACOS)
 #    include <mach/mach_vm.h>
 #endif
 
@@ -175,14 +178,14 @@ ErrorOr<void> munmap(void* address, size_t size)
 
 static int mmap_anonymous_fd([[maybe_unused]] MemoryTag tag)
 {
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     if (tag == MemoryTag::GarbageCollector)
         return VM_MAKE_TAG(VM_MEMORY_APPLICATION_SPECIFIC_2);
 #endif
     return -1;
 }
 
-ErrorOr<void*> reserve_address_space(size_t size, MemoryTag tag)
+ErrorOr<void*> reserve_address_space(size_t size, MemoryTag tag, size_t alignment)
 {
 #ifdef AK_OS_MACOS
     // On macOS, reserving address space that may later become accessible costs time in proportion to its size, while
@@ -192,10 +195,21 @@ ErrorOr<void*> reserve_address_space(size_t size, MemoryTag tag)
     if (auto tag_flags = mmap_anonymous_fd(tag); tag_flags != -1)
         flags |= tag_flags;
     mach_vm_address_t address = 0;
-    if (auto result = mach_vm_map(mach_task_self(), &address, size, 0, flags, MEMORY_OBJECT_NULL, 0, false, VM_PROT_NONE, VM_PROT_NONE, VM_INHERIT_DEFAULT); result != KERN_SUCCESS)
+    auto mask = alignment ? alignment - 1 : 0;
+    if (auto result = mach_vm_map(mach_task_self(), &address, size, mask, flags, MEMORY_OBJECT_NULL, 0, false, VM_PROT_NONE, VM_PROT_NONE, VM_INHERIT_DEFAULT); result != KERN_SUCCESS)
+        return mach_error_to_error(result);
+    return reinterpret_cast<void*>(address);
+#elif defined(AK_OS_IOS)
+    int flags = VM_FLAGS_ANYWHERE;
+    if (auto tag_flags = mmap_anonymous_fd(tag); tag_flags != -1)
+        flags |= tag_flags;
+    vm_address_t address = 0;
+    auto mask = alignment ? alignment - 1 : 0;
+    if (auto result = vm_map(mach_task_self(), &address, size, mask, flags, MEMORY_OBJECT_NULL, 0, false, VM_PROT_NONE, VM_PROT_NONE, VM_INHERIT_DEFAULT); result != KERN_SUCCESS)
         return mach_error_to_error(result);
     return reinterpret_cast<void*>(address);
 #else
+    VERIFY(!alignment);
     int flags = MAP_PRIVATE | MAP_ANONYMOUS;
 #    ifdef MAP_NORESERVE
     flags |= MAP_NORESERVE;

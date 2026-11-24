@@ -1,6 +1,6 @@
 include(cmake/ResourceFiles.cmake)
 
-if (APPLE)
+if (APPLE AND NOT IOS)
     if (CMAKE_BUILD_TYPE MATCHES "Debug|RelWithDebInfo")
         set(LADYBIRD_ENTITLEMENTS_FILE "${LADYBIRD_SOURCE_DIR}/Meta/DebugEntitlements.plist")
     else()
@@ -20,7 +20,7 @@ if (APPLE)
     set(LADYBIRD_SPARKLE_PLIST_ENTRIES "")
 endif()
 
-if (APPLE AND LADYBIRD_ENABLE_SPARKLE)
+if (APPLE AND NOT IOS AND LADYBIRD_ENABLE_SPARKLE)
     set(LADYBIRD_SPARKLE_FEED_URL "https://download.ladybird.org/macos/appcast.xml" CACHE STRING "The appcast that Sparkle finds updates in")
     set(LADYBIRD_SPARKLE_PUBLIC_KEY "30mib/1Ke84cNc8KkKajhTkCP9Zu3iZRgophONX53Ik=" CACHE STRING "The public EdDSA key, in base64, that the appcast and its updates are signed with")
 
@@ -142,7 +142,9 @@ function(create_ladybird_bundle target_name)
         add_custom_command(TARGET ${target_name} POST_BUILD COMMAND ${codesign_command} VERBATIM)
     endif()
 
-    if (APPLE)
+    if (IOS)
+        set(resource_base_dir "$<TARGET_BUNDLE_DIR:${target_name}>")
+    elseif (APPLE)
         set(resource_base_dir "$<TARGET_BUNDLE_DIR:${target_name}>/Contents/Resources")
     else()
         set(resource_base_dir "${CMAKE_BINARY_DIR}/${IN_BUILD_PREFIX}${CMAKE_INSTALL_DATADIR}/Lagom")
@@ -151,7 +153,11 @@ function(create_ladybird_bundle target_name)
     copy_resources_to_build(${resource_base_dir} ${target_name})
 endfunction()
 
-add_subdirectory("Qt")
+if (IOS)
+    add_subdirectory("iOS")
+else()
+    add_subdirectory("Qt")
+endif()
 
 if (NOT TARGET ladybird)
     message(FATAL_ERROR "UI Framework selection must declare a ladybird target")
@@ -165,7 +171,7 @@ endif()
 
 set(LADYBIRD_LIBS AK LibCore LibGfx LibIPC LibMain LibThreading LibWebView LibURL LibWakeLock LibGamepad hubipc)
 # NB: Where the Hub is a process of its own, the UI must not be able to reach into it.
-if (LINUX OR APPLE)
+if ((LINUX OR APPLE) AND NOT IOS)
     target_compile_definitions(${LADYBIRD_TARGET} LADYBIRD_HUB_IN_OWN_PROCESS)
 else()
     list(APPEND LADYBIRD_LIBS hubservice)
@@ -197,7 +203,7 @@ add_custom_target(run
     VERBATIM
 )
 
-if (APPLE)
+if (APPLE AND NOT IOS)
     add_custom_target(debug-ladybird
         COMMAND "${CMAKE_COMMAND}" -E env "LADYBIRD_SOURCE_DIR=${LADYBIRD_SOURCE_DIR}" lldb "$<TARGET_BUNDLE_DIR:ladybird>"
         USES_TERMINAL
@@ -216,7 +222,7 @@ if (NOT WIN32)
 endif()
 
 set_helper_process_properties(${ladybird_helper_processes})
-if (APPLE)
+if (APPLE AND NOT IOS)
     set_helper_process_properties(WebDriver)
 
     # WebDriver and the helpers can link into the bundle after ladybird has signed it — and that leaves the seal stale
@@ -234,6 +240,6 @@ if (APPLE)
     add_custom_target(sign_ladybird_bundle ALL DEPENDS "${bundle_signed_stamp}")
 endif()
 
-if(NOT CMAKE_SKIP_INSTALL_RULES)
+if(NOT CMAKE_SKIP_INSTALL_RULES AND NOT IOS)
     include(cmake/InstallRules.cmake)
 endif()

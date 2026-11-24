@@ -14,7 +14,7 @@ set(SOURCES
 
 if (LINUX)
     list(APPEND SOURCES SandboxLinux.cpp)
-elseif (APPLE)
+elseif (APPLE AND NOT IOS)
     list(APPEND SOURCES SandboxMacOS.cpp)
 else()
     list(APPEND SOURCES SandboxUnimplemented.cpp)

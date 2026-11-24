@@ -27,8 +27,9 @@
 #    include <LibGfx/Font/GlobalFontConfig.h>
 #endif
 
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 #    include <LibGfx/Font/TypefaceCoreText.h>
+#    include <ports/SkFontMgr_mac_ct.h>
 #    include <ports/SkTypeface_mac.h>
 #    include <src/ports/SkTypeface_mac_ct.h>
 #endif
@@ -84,7 +85,7 @@ struct Gfx::TypefaceRasterizerData final : public Gfx::RasterizerData {
 
 namespace {
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 // CoreText places the bitmap glyphs of an installed font, such as Apple Color Emoji, lower than it places the same
 // glyphs of font data, whose bitmaps would then sit on the baseline. So an installed font is drawn by its name. Only
 // the font that draws the glyphs changes, which has the same glyphs as the data that shapes them.
@@ -108,7 +109,7 @@ sk_sp<SkTypeface> make_platform_skia_typeface([[maybe_unused]] sk_sp<SkData> con
 {
     if (s_font_rasterizer == FontRasterizer::FreeType)
         return nullptr;
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     if (auto installed_typeface = make_installed_bitmap_font_skia_typeface(typeface))
         return installed_typeface;
 
@@ -130,7 +131,7 @@ sk_sp<SkTypeface> make_platform_skia_typeface([[maybe_unused]] sk_sp<SkData> con
 
 sk_sp<SkTypeface> make_skia_typeface(Gfx::Typeface const& typeface)
 {
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     if (auto const* core_text_typeface = as_if<Gfx::TypefaceCoreText>(typeface))
         return SkMakeTypefaceFromCTFont(core_text_typeface->core_text_font());
 #endif
@@ -146,7 +147,11 @@ sk_sp<SkTypeface> make_skia_typeface(Gfx::Typeface const& typeface)
         return skia_typeface;
 
     // FreeType also loads some data that the font manager of the platform does not.
+#if defined(AK_OS_IOS)
+    static NeverDestroyed<sk_sp<SkFontMgr>> font_manager { SkFontMgr_New_CoreText(nullptr) };
+#else
     static NeverDestroyed<sk_sp<SkFontMgr>> font_manager { SkFontMgr_New_Custom_Empty() };
+#endif
     if (auto skia_typeface = (*font_manager)->makeFromStream(std::make_unique<SkMemoryStream>(data), SkFontArguments {}.setCollectionIndex(static_cast<int>(typeface.collection_index()))))
         return skia_typeface;
 

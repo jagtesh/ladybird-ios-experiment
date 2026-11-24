@@ -19,6 +19,14 @@ vcpkg_check_features(OUT_FEATURE_OPTIONS FEATURE_OPTIONS
 string(COMPARE EQUAL "${VCPKG_LIBRARY_LINKAGE}" "static" MI_BUILD_STATIC)
 string(COMPARE EQUAL "${VCPKG_LIBRARY_LINKAGE}" "dynamic" MI_BUILD_SHARED)
 
+set(MI_PLATFORM_OPTIONS "")
+if(VCPKG_CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    # mimalloc otherwise overrides the triplet's A7 baseline with
+    # -march=armv8.1-a and emits LSE atomics that trap on first-generation
+    # arm64 Apple devices.
+    list(APPEND MI_PLATFORM_OPTIONS -DMI_NO_OPT_ARCH=ON)
+endif()
+
 vcpkg_cmake_configure(
     SOURCE_PATH "${SOURCE_PATH}"
     OPTIONS
@@ -29,6 +37,7 @@ vcpkg_cmake_configure(
         -DMI_BUILD_STATIC=${MI_BUILD_STATIC}
         -DMI_BUILD_SHARED=${MI_BUILD_SHARED}
         -DMI_INSTALL_TOPLEVEL=ON
+        ${MI_PLATFORM_OPTIONS}
     OPTIONS_DEBUG
         -DMI_DEBUG_FULL=ON
     OPTIONS_RELEASE

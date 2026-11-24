@@ -12,7 +12,7 @@ set(ladybird_helper_processes
 )
 
 # Kills the helpers when the Browser is gone, which the kernel cannot do on macOS.
-if (APPLE)
+if (APPLE AND NOT IOS)
     list(APPEND ladybird_helper_processes ProcessReaper)
 endif()
 
@@ -32,6 +32,17 @@ endfunction()
 # every library in a release bundle carries the same team identifier, so library validation stays on, and debuggers
 # must not be able to attach.
 function(ladybird_sign_helper_process target)
+    if (IOS)
+        # iOS helpers are nested one bundle below Ladybird.app/Frameworks.
+        # iOS 12.2 and later provide Swift through the dyld shared cache. Search
+        # that first, then fall back to our embedded Swift 5 runtime for 12.0
+        # and 12.1 and for overlays such as CoreMedia that 12.5 still lacks.
+        set_property(TARGET ${target} APPEND PROPERTY BUILD_RPATH "/usr/lib/swift")
+        set_property(TARGET ${target} APPEND PROPERTY INSTALL_RPATH "/usr/lib/swift")
+        set_property(TARGET ${target} APPEND PROPERTY BUILD_RPATH "@executable_path/../Frameworks")
+        set_property(TARGET ${target} APPEND PROPERTY INSTALL_RPATH "@executable_path/../Frameworks")
+        return()
+    endif()
     if (NOT APPLE)
         return()
     endif()
