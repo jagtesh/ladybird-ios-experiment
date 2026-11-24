@@ -5,6 +5,7 @@
  */
 
 #import <UI/iOS/BrowserViewController.h>
+#import <QuartzCore/QuartzCore.h>
 
 #include <AK/OwnPtr.h>
 #include <AK/String.h>
@@ -15,11 +16,15 @@
 
 @interface LadybirdContentView : UIView <UIKeyInput>
 - (instancetype)initWithWebView:(Ladybird::IOS::WebView*)webView;
+- (void)frameAvailable;
+- (void)stopDisplaying;
 @end
 
 @implementation LadybirdContentView {
     Ladybird::IOS::WebView* _webView;
     CGPoint _lastPanTranslation;
+    CADisplayLink* _displayLink;
+    BOOL _framePending;
 }
 
 - (instancetype)initWithWebView:(Ladybird::IOS::WebView*)webView
@@ -27,13 +32,29 @@
     if ((self = [super initWithFrame:CGRectZero])) {
         _webView = webView;
         self.backgroundColor = UIColor.whiteColor;
-        self.contentMode = UIViewContentModeRedraw;
+        self.opaque = YES;
+        self.layer.contentsGravity = kCAGravityResize;
+        self.layer.contentsScale = UIScreen.mainScreen.scale;
         // The bridge currently exposes one stable touch pointer to LibWeb.
         self.multipleTouchEnabled = NO;
         auto* pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(didPan:)];
         [self addGestureRecognizer:pan];
+
+        // Present at the screen cadence. drawRect: would copy every Retina
+        // frame into a second UIView backing store before Core Animation could
+        // display it, which dominates scrolling time on older devices.
+        _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayTick:)];
+        _displayLink.paused = YES;
+        [_displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     }
     return self;
+}
+
+- (void)stopDisplaying
+{
+    [_displayLink invalidate];
+    _displayLink = nil;
+    self.layer.contents = nil;
 }
 
 - (BOOL)canBecomeFirstResponder { return YES; }
@@ -67,19 +88,34 @@
     _webView->resize({ static_cast<int>(self.bounds.size.width * scale), static_cast<int>(self.bounds.size.height * scale) });
 }
 
-- (void)drawRect:(CGRect)rect
+- (void)frameAvailable
 {
-    (void)rect;
-    auto image = _webView->copy_current_frame();
-    if (!image)
+    _framePending = YES;
+    _displayLink.paused = NO;
+}
+
+- (void)displayTick:(CADisplayLink*)displayLink
+{
+    if (!_framePending) {
+        displayLink.paused = YES;
         return;
-    auto* context = UIGraphicsGetCurrentContext();
-    CGContextSaveGState(context);
-    CGContextTranslateCTM(context, 0, self.bounds.size.height);
-    CGContextScaleCTM(context, 1, -1);
-    CGContextDrawImage(context, self.bounds, image);
-    CGContextRestoreGState(context);
+    }
+    _framePending = NO;
+
+    auto image = _webView->copy_current_frame();
+    if (!image) {
+        displayLink.paused = YES;
+        return;
+    }
+
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    self.layer.contents = (__bridge id)image;
+    [CATransaction commit];
     CGImageRelease(image);
+
+    if (!_framePending)
+        displayLink.paused = YES;
 }
 
 - (Web::DevicePixelPoint)devicePointForTouch:(UITouch*)touch
@@ -212,7 +248,7 @@
         VERIFY(NSThread.isMainThread);
         auto* controller = weakSelf;
         if (controller)
-            [controller->_contentView setNeedsDisplay];
+            [controller->_contentView frameAvailable];
     };
     _webView->on_url_change = [weakSelf](auto const& url) {
         VERIFY(NSThread.isMainThread);
@@ -246,6 +282,7 @@
 
 - (void)dealloc
 {
+    [_contentView stopDisplaying];
     if (_webView) {
         _webView->on_frame_available = nullptr;
         _webView->on_url_change = nullptr;
