@@ -39,6 +39,9 @@
         self.multipleTouchEnabled = NO;
         auto* pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(didPan:)];
         [self addGestureRecognizer:pan];
+        auto* tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(didTap:)];
+        [tap requireGestureRecognizerToFail:pan];
+        [self addGestureRecognizer:tap];
 
         // Present at the screen cadence. drawRect: would copy every Retina
         // frame into a second UIView backing store before Core Animation could
@@ -118,35 +121,24 @@
         displayLink.paused = YES;
 }
 
-- (Web::DevicePixelPoint)devicePointForTouch:(UITouch*)touch
+- (Web::DevicePixelPoint)devicePointForViewPoint:(CGPoint)point
 {
-    auto point = [touch locationInView:self];
     auto scale = UIScreen.mainScreen.scale;
     return { static_cast<int>(point.x * scale), static_cast<int>(point.y * scale) };
 }
 
-- (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
+- (void)didTap:(UITapGestureRecognizer*)recognizer
 {
-    // Dismiss browser chrome input first. If the page hit target is editable,
-    // LibWeb's input-method callback will make this view the responder again.
+    if (recognizer.state != UIGestureRecognizerStateEnded)
+        return;
+
+    // Wait for UIKit to distinguish a tap from a pan before sending either
+    // half of the click. The old raw-touch path sent MouseDown first, then
+    // frequently lost MouseUp when the pan recognizer noticed finger jitter.
     [self.window endEditing:YES];
-    if (auto* touch = touches.anyObject)
-        _webView->send_touch([self devicePointForTouch:touch], Web::MouseEvent::Type::MouseDown);
-    [super touchesBegan:touches withEvent:event];
-}
-
-- (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
-{
-    if (auto* touch = touches.anyObject)
-        _webView->send_touch([self devicePointForTouch:touch], Web::MouseEvent::Type::MouseUp);
-    [super touchesEnded:touches withEvent:event];
-}
-
-- (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
-{
-    if (auto* touch = touches.anyObject)
-        _webView->send_touch([self devicePointForTouch:touch], Web::MouseEvent::Type::MouseCancel);
-    [super touchesCancelled:touches withEvent:event];
+    auto point = [self devicePointForViewPoint:[recognizer locationInView:self]];
+    _webView->send_touch(point, Web::MouseEvent::Type::MouseDown);
+    _webView->send_touch(point, Web::MouseEvent::Type::MouseUp);
 }
 
 - (void)didPan:(UIPanGestureRecognizer*)recognizer
