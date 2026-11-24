@@ -135,6 +135,15 @@ def main() -> int:
         )
         (debian / "control").write_text(control, encoding="utf-8")
         write_executable(
+            debian / "preinst",
+            "#!/bin/sh\nset -u\n"
+            "# A renderer stuck in a page loop may not notice that its old UI\n"
+            "# process disappeared. Never carry those helpers across upgrades.\n"
+            "for process in LadybirdBrowser WebContent Compositor RequestServer Hub AudioServer ImageDecoder MediaServer SystemProbe VideoDecoderServer WebRTCClient; do\n"
+            "    /usr/bin/killall -9 \"${process}\" 2>/dev/null || true\n"
+            "done\n",
+        )
+        write_executable(
             debian / "postinst",
             "#!/bin/sh\nset -eu\n"
             f"rm -rf /var/mobile/Library/Caches/Snapshots/{bundle_identifier}\n"
