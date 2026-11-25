@@ -18,7 +18,7 @@ mkdir -p "$out"
 "$vcpkg/vcpkg" install --triplet "$triplet" --host-triplet "$host_triplet" \
     --overlay-triplets="$repo/Meta/CMake/vcpkg/release-triplets" \
     --x-install-root="$out/dependencies" --x-buildtrees-root="$out/buildtrees" \
-    --x-packages-root="$out/packages" --clean-after-build
+    --x-packages-root="$out/packages" --clean-buildtrees-after-build --clean-packages-after-build
 cmake -S . -B "$out/browser" -G Ninja \
     -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
     -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_SYSROOT="$sdk" \
