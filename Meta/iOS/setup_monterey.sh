@@ -38,7 +38,15 @@ state=$(python3 -c 'import json,sys; print(next(("running" if x["Running"] else 
 created=no
 if [[ "$state" == missing ]]; then
     test -f "$xip" || { echo "Download Xcode_14.2.xip from Apple Developer, then pass its path." >&2; exit 1; }
-    df -h "$HOME"
+    # Budget for the legacy importer cache, cloned image, and Xcode extraction.
+    # Tart's library lives under TART_HOME when the caller relocates it.
+    storage=${TART_HOME:-"$HOME/.tart"}
+    while [[ ! -d "$storage" ]]; do storage=$(dirname "$storage"); done
+    available_kib=$(df -Pk "$storage" | awk 'END {print $4}')
+    if (( available_kib < 60 * 1024 * 1024 )); then
+        echo "Fresh Monterey setup needs 60 GiB free on $storage; $((available_kib / 1024 / 1024)) GiB available." >&2
+        exit 1
+    fi
     # This published Monterey image uses disk.v1. Current Tart runs the resulting VM.
     image=ghcr.io/cirruslabs/macos-monterey-base@sha256:77a2fbbf0e533200cb6b5585bbc0898e6f7f8aadd0e6e385fd0ea86b0bb2a9b4
     fetch_tart https://github.com/openai/tart/releases/download/2.20.0/tart-arm64.tar.gz \
