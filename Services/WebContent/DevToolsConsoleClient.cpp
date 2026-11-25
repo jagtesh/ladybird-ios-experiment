@@ -199,6 +199,15 @@ void DevToolsConsoleClient::send_console_output(WebView::ConsoleOutput console_o
         m_client->did_output_js_console_message(move(console_output));
 }
 
+// A device launcher can give the helpers an undrained stderr pipe. A page
+// filling that pipe must not block the renderer. The inspector still gets
+// console messages and history through PageClient on iOS.
+#ifdef AK_OS_IOS
+static constexpr bool mirror_page_console_to_stderr = false;
+#else
+static constexpr bool mirror_page_console_to_stderr = true;
+#endif
+
 // 2.3. Printer(logLevel, args[, options]), https://console.spec.whatwg.org/#printer
 JS::ThrowCompletionOr<JS::Value> DevToolsConsoleClient::printer(JS::Console::LogLevel log_level, PrinterArguments arguments)
 {
@@ -209,7 +218,8 @@ JS::ThrowCompletionOr<JS::Value> DevToolsConsoleClient::printer(JS::Console::Log
     if (log_level == JS::Console::LogLevel::Trace) {
         auto const& trace = arguments.get<JS::Console::Trace>();
 
-        m_console->output_debug_message(log_level, trace.label);
+        if constexpr (mirror_page_console_to_stderr)
+            m_console->output_debug_message(log_level, trace.label);
 
         Vector<WebView::StackFrame> stack_frames;
         stack_frames.ensure_capacity(trace.stack.size());
@@ -240,7 +250,8 @@ JS::ThrowCompletionOr<JS::Value> DevToolsConsoleClient::printer(JS::Console::Log
 
     if (first_is_one_of(log_level, JS::Console::LogLevel::Group, JS::Console::LogLevel::GroupCollapsed)) {
         auto const& group = arguments.get<JS::Console::Group>();
-        m_console->output_debug_message(log_level, group.label);
+        if constexpr (mirror_page_console_to_stderr)
+            m_console->output_debug_message(log_level, group.label);
 
         send_console_output({
             .timestamp = UnixDateTime::now(),
@@ -284,8 +295,8 @@ JS::ThrowCompletionOr<JS::Value> DevToolsConsoleClient::printer(JS::Console::Log
             break;
         }
     }
-    auto output = output_builder.to_string();
-    m_console->output_debug_message(log_level, output);
+    if constexpr (mirror_page_console_to_stderr)
+        m_console->output_debug_message(log_level, output_builder.to_string());
 
     auto timestamp = UnixDateTime::now();
     auto console_log = [&](JS::Console::LogLevel level, Vector<JsonValue> serialized_arguments) {
