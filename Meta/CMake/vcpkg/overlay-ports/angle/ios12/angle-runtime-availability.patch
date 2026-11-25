@@ -1,0 +1,98 @@
+diff --git a/src/libANGLE/renderer/metal/mtl_utils.mm b/src/libANGLE/renderer/metal/mtl_utils.mm
+--- a/src/libANGLE/renderer/metal/mtl_utils.mm
++++ b/src/libANGLE/renderer/metal/mtl_utils.mm
+@@ -12,6 +12,9 @@
+
+ #include <Availability.h>
+ #include <TargetConditionals.h>
++#if TARGET_OS_IOS
++#    include "libANGLE/renderer/metal/ios12/AppleGPUFamily.h"
++#endif
+ #include <stdio.h>
+
+ #include "common/MemoryBuffer.h"
+@@ -893,7 +896,12 @@
+         angle::ObjCPtr options  = angle::adoptObjCPtr([[MTLCompileOptions alloc] init]);
+
+         // Mark all positions in VS with attribute invariant as non-optimizable
+-        options.get().preserveInvariance = usesInvariance;
++#if TARGET_OS_IOS
++        if (@available(iOS 14.0, *))
++#endif
++        {
++            options.get().preserveInvariance = usesInvariance;
++        }
+
+         if (disableFastMath)
+         {
+@@ -1371,6 +1379,16 @@
+
+ bool SupportsAppleGPUFamily(id<MTLDevice> device, uint8_t appleFamily)
+ {
++#if TARGET_OS_IOS
++    if (@available(iOS 13.0, *))
++    {
++        // Use the modern family query below.
++    }
++    else
++    {
++        return supportsAppleGPUFamilyOnIOS12(device, appleFamily);
++    }
++#endif
+     MTLGPUFamily family;
+     switch (appleFamily)
+     {
+diff --git a/src/libANGLE/renderer/metal/DisplayMtl.mm b/src/libANGLE/renderer/metal/DisplayMtl.mm
+--- a/src/libANGLE/renderer/metal/DisplayMtl.mm
++++ b/src/libANGLE/renderer/metal/DisplayMtl.mm
+@@ -1000,7 +1000,14 @@
+
+     mNativeExtensions.sampleVariablesOES = true;
+
+-    if ([mMetalDevice supportsPullModelInterpolation])
++    bool supportsPullModelInterpolation = false;
++#if TARGET_OS_IOS
++    if (@available(iOS 14.0, *))
++#endif
++    {
++        supportsPullModelInterpolation = [mMetalDevice supportsPullModelInterpolation];
++    }
++    if (supportsPullModelInterpolation)
+     {
+         mNativeExtensions.shaderMultisampleInterpolationOES = true;
+         mNativeCaps.subPixelInterpolationOffsetBits         = 4;
+@@ -1219,8 +1226,14 @@
+     // Stencil blit shader is not compiled on Intel & NVIDIA, need investigation.
+     ANGLE_FEATURE_CONDITION((&mFeatures), hasShaderStencilOutput, !isIntel() && !isNVIDIA());
+
+-    ANGLE_FEATURE_CONDITION((&mFeatures), hasTextureSwizzle,
+-                            supportsEitherGPUFamily(3, 2) && !isSimulator);
++    bool supportsTextureSwizzle = false;
++#if TARGET_OS_IOS
++    if (@available(iOS 13.0, *))
++#endif
++    {
++        supportsTextureSwizzle = supportsEitherGPUFamily(3, 2) && !isSimulator;
++    }
++    ANGLE_FEATURE_CONDITION((&mFeatures), hasTextureSwizzle, supportsTextureSwizzle);
+
+     ANGLE_FEATURE_CONDITION((&mFeatures), avoidStencilTextureSwizzle, isIntel());
+
+@@ -1374,10 +1387,14 @@
+ bool DisplayMtl::supports32BitFloatFiltering() const
+ {
+ #if !TARGET_OS_WATCH
+-    return [mMetalDevice supports32BitFloatFiltering];
+-#else
++#    if TARGET_OS_IOS
++    if (@available(iOS 14.0, *))
++#    endif
++    {
++        return [mMetalDevice supports32BitFloatFiltering];
++    }
++#endif
+     return false;
+-#endif
+ }
+
+ bool DisplayMtl::supportsBCTextureCompression() const

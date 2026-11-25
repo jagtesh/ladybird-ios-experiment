@@ -43,8 +43,12 @@ set(ANGLE_VERSION 7258)
 set(ANGLE_SHA512 483f29b6eaac5c657a3aeb238e5da48b9dd92aaa0b5eb3b4f95ebd771360cea84249ef6870dac9e1fc3b6f6c8686fa46a7a45a89a912f9b4fc258575065a28c7)
 set(ANGLE_THIRDPARTY_ZLIB_COMMIT 4028ebf8710ee39d2286cb0f847f9b95c59f84d8)
 
-if (VCPKG_TARGET_IS_IOS AND TARGET_TRIPLET STREQUAL "arm64-ios12-static" AND USE_METAL)
-    set(ios12_backport ios12/angle-feature-query.patch)
+if (VCPKG_TARGET_IS_IOS AND USE_METAL)
+    if (TARGET_TRIPLET STREQUAL "arm64-ios12-static")
+        set(ios12_backport ios12/angle-feature-query.patch)
+    else()
+        set(ios12_backport ios12/angle-runtime-availability.patch)
+    endif()
 endif()
 
 vcpkg_from_github(
