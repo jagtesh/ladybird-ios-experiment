@@ -67,6 +67,7 @@ def main():
     sim = ["xcrun", "simctl"]
     results = build / "interaction-results"
     results.mkdir(exist_ok=True)
+    all_passed = True
     for index in range(args.runs):
         run_dir = Path(tempfile.mkdtemp(prefix="run-", dir=results))
         print(f"Run {index + 1}/{args.runs} — {run_dir}", flush=True)
@@ -116,9 +117,9 @@ def main():
         metadata["passed"] = passed
         (run_dir / "result.json").write_text(json.dumps(metadata, indent=2) + "\n")
         if not passed:
+            all_passed = False
             subprocess.run([*sim, "io", args.udid, "screenshot", run_dir / "failure.png"])
-            return 1
-    return 0
+    return 0 if all_passed else 1
 
 
 if __name__ == "__main__":
