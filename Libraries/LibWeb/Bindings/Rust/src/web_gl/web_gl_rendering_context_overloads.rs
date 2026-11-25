@@ -10,12 +10,11 @@
 
 use libjs_rust::api::{Gc, TypedArrayBase};
 
-use super::buffer_source::{destination_bytes, list_bytes, source_bytes, write_checked};
+use super::buffer_source::{list_bytes, source_bytes};
 use super::byte_ranges::size_of_zero_filled_texture;
 use super::constants::{
-    GL_ALPHA, GL_INVALID_ENUM, GL_INVALID_OPERATION, GL_INVALID_VALUE, GL_LUMINANCE, GL_LUMINANCE_ALPHA,
-    GL_OUT_OF_MEMORY, GL_RGB, GL_RGBA, GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT_4_4_4_4, GL_UNSIGNED_SHORT_5_5_5_1,
-    GL_UNSIGNED_SHORT_5_6_5,
+    GL_ALPHA, GL_INVALID_ENUM, GL_INVALID_OPERATION, GL_INVALID_VALUE, GL_LUMINANCE, GL_LUMINANCE_ALPHA, GL_RGB,
+    GL_RGBA, GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT_4_4_4_4, GL_UNSIGNED_SHORT_5_5_5_1, GL_UNSIGNED_SHORT_5_6_5,
 };
 use super::state::{RenderingContext, WebGL1};
 use super::types::Float32List;
@@ -196,20 +195,7 @@ impl RenderingContext<WebGL1> {
             self.set_error(GL_INVALID_VALUE);
             return Ok(());
         };
-        let Ok(destination_bytes) = destination_bytes(&view, 0) else {
-            self.set_error(GL_INVALID_OPERATION);
-            return Ok(());
-        };
-        let Ok(buf_size) = i32::try_from(destination_bytes.len()) else {
-            self.set_error(GL_OUT_OF_MEMORY);
-            return Ok(());
-        };
-        self.proxy
-            .read_pixels_robust_angle(x, y, width, height, format, r#type, buf_size, |_, pixels| {
-                if write_checked(&view, pixels, 0).is_err() {
-                    self.set_error(GL_INVALID_OPERATION);
-                }
-            });
+        self.read_pixels_into_view(x, y, width, height, format, r#type, &view, 0);
         Ok(())
     }
 

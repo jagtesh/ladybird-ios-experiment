@@ -139,6 +139,14 @@
             result.paddedRead.padding.join() !== '123,123,123,123')
             throw new Error('Wide padded readback differs');
 
+        var clipped = new Uint8Array(16);
+        clipped.fill(123);
+        gl.readPixels(-1, 0, 2, 1, gl.RGBA, gl.UNSIGNED_BYTE, clipped.subarray(4, 12));
+        result.clippedRead = Array.prototype.slice.call(clipped);
+        if (gl.getError() !== gl.NO_ERROR ||
+            result.clippedRead.join() !== '123,123,123,123,123,123,123,123,0,0,255,255,123,123,123,123')
+            throw new Error('Clipped readback changed skipped pixels or view guards');
+
         if (attachment !== 'none') {
             result.stage = 'attachment framebuffer';
             var tex = gl.createTexture();

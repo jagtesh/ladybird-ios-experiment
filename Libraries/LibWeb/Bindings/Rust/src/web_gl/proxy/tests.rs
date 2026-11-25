@@ -770,9 +770,17 @@ fn a_lost_context_records_nothing_and_answers_with_zeros() {
     recorder.clear_drawing_buffer();
     assert_eq!(recorder.read_back_drawing_buffer(0, 0, 1, 1), None);
     assert!(!recorder.read_buffer_sub_data(GL_ARRAY_BUFFER, 0, 4, |_| panic!("nothing was read")));
-    recorder.read_pixels_robust_angle(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, 4, |_, _| {
-        panic!("nothing was read")
-    });
+    recorder.read_pixels_robust_angle(
+        0,
+        0,
+        1,
+        1,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        4,
+        |_| {},
+        |_, _| panic!("nothing was read"),
+    );
     assert_eq!(replayer.take_calls(), []);
 
     // NB: Objects are still created, so that the implementation of the context does not have to tell the cases apart.
@@ -1361,28 +1369,50 @@ fn what_is_read_back_goes_through_memory_shared_for_the_read() {
     replayer.read_buffer_sub_data_succeeds.set(false);
     assert!(!recorder.read_buffer_sub_data(GL_ARRAY_BUFFER, 12, 6, |_| panic!("the replayer refused")));
 
+    replayer.read_data.replace(vec![1, 2, 3, 4, 5, 6]);
+
     replayer.read_pixels_result.set(ReadPixelsResult {
-        length: 4,
+        length: 8,
         columns: 1,
         rows: 1,
     });
     let mut read = Vec::new();
-    recorder.read_pixels_robust_angle(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, 8, |result, pixels| {
-        assert_eq!(
-            result,
-            ReadPixelsResult {
-                length: 4,
-                columns: 1,
-                rows: 1
-            }
-        );
-        read.extend_from_slice(pixels);
-    });
-    assert_eq!(read, [1, 2, 3, 4]);
+    recorder.read_pixels_robust_angle(
+        0,
+        0,
+        1,
+        1,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        8,
+        |mapping| mapping.fill(123),
+        |result, pixels| {
+            assert_eq!(
+                result,
+                ReadPixelsResult {
+                    length: 8,
+                    columns: 1,
+                    rows: 1
+                }
+            );
+            read.extend_from_slice(pixels);
+        },
+    );
+    assert_eq!(read, [1, 2, 3, 4, 5, 6, 123, 123]);
     let mut was_called = false;
-    recorder.read_pixels_robust_angle(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, 0, |_, pixels| {
-        was_called = pixels.is_empty();
-    });
+    recorder.read_pixels_robust_angle(
+        0,
+        0,
+        1,
+        1,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        0,
+        |_| {},
+        |_, pixels| {
+            was_called = pixels.is_empty();
+        },
+    );
     assert!(was_called);
     assert_eq!(
         replayer.take_calls().last(),
@@ -1394,7 +1424,17 @@ fn what_is_read_back_goes_through_memory_shared_for_the_read() {
 
     replayer.refuses_shared_memory.set(true);
     assert!(!recorder.read_buffer_sub_data(GL_ARRAY_BUFFER, 12, 6, |_| panic!("no memory to read into")));
-    recorder.read_pixels_robust_angle(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, 8, |_, _| panic!("no memory"));
+    recorder.read_pixels_robust_angle(
+        0,
+        0,
+        1,
+        1,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        8,
+        |_| {},
+        |_, _| panic!("no memory"),
+    );
     assert_eq!(replayer.take_calls(), []);
     assert_eq!(recorder.take_pending_local_error(), GL_OUT_OF_MEMORY);
     assert_eq!(recorder.take_pending_local_error(), 0);
@@ -1487,9 +1527,17 @@ fn a_call_of_the_transport_can_mark_the_context_lost() {
     restore();
     assert!(!recorder.read_buffer_sub_data(GL_ARRAY_BUFFER, 0, 4, |_| panic!("the context is lost")));
     restore();
-    recorder.read_pixels_robust_angle(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, 4, |_, _| {
-        panic!("the context is lost")
-    });
+    recorder.read_pixels_robust_angle(
+        0,
+        0,
+        1,
+        1,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        4,
+        |_| {},
+        |_, _| panic!("the context is lost"),
+    );
     assert!(recorder.is_lost());
 
     // While a record that is too large for the region is sent, and while the canvas is presented.

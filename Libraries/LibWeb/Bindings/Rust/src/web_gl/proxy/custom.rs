@@ -317,6 +317,7 @@ impl<T: Transport> Proxy<T> {
         format: u32,
         r#type: u32,
         buf_size: i32,
+        initialize_pixels: impl FnOnce(&mut [u8]),
         use_pixels: impl FnOnce(ReadPixelsResult, &[u8]),
     ) {
         if self.is_lost() {
@@ -329,6 +330,8 @@ impl<T: Transport> Proxy<T> {
                     self.set_pending_local_error(GL_OUT_OF_MEMORY);
                     return;
                 };
+                // SAFETY: Only this process can access the newly created mapping until the request is sent.
+                initialize_pixels(unsafe { core::slice::from_raw_parts_mut(shared_pixels.as_ptr(), size) });
                 Some(shared_pixels)
             }
             _ => None,

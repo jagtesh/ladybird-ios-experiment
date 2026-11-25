@@ -16,6 +16,7 @@ use super::byte_ranges::{
     list_range, offset_in_buffer_of_checked_write, sequence_list_tail, typed_array_list_range, typed_array_list_tail,
     upload_range, upload_range_of_2d_texture,
 };
+use super::constants::{GL_INVALID_OPERATION, GL_OUT_OF_MEMORY};
 use super::pixel_unpacking::{ImageUnpackConversion, is_valid_2d_pixel_unpack_state, required_2d_texture_data_size};
 use super::proxy::recorder::{PlainNumber, bytes_of};
 use super::state::ContextState;
@@ -188,8 +189,55 @@ impl ContextState {
     }
 }
 
-pub(crate) fn destination_bytes(view: &ArrayBufferView, dst_offset: u64) -> Result<Range<usize>, OutOfRange> {
-    destination_range(&extent_of(&BufferSource::from(*view)), dst_offset)
+impl ContextState {
+    #[expect(clippy::too_many_arguments, reason = "the arguments of WebGL readPixels")]
+    pub(crate) fn read_pixels_into_view(
+        &self,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        format: u32,
+        r#type: u32,
+        view: &ArrayBufferView,
+        dst_offset: u64,
+    ) {
+        let (buffer, extent) = buffer_and_extent_of(&BufferSource::from(*view));
+        let Ok(range) = destination_range(&extent, dst_offset) else {
+            self.set_error(GL_INVALID_OPERATION);
+            return;
+        };
+        let Ok(buf_size) = i32::try_from(range.len()) else {
+            self.set_error(GL_OUT_OF_MEMORY);
+            return;
+        };
+        self.proxy.read_pixels_robust_angle(
+            x,
+            y,
+            width,
+            height,
+            format,
+            r#type,
+            buf_size,
+            |mapping| {
+                // GL leaves pack gaps and pixels outside the framebuffer untouched. Preserve the caller's
+                // original bytes in the mapping before handing it to the compositor.
+                let start = extent.byte_offset + range.start;
+                // SAFETY: The closure only copies bytes into the unpublished IPC mapping.
+                unsafe {
+                    with_bytes_of_buffer(&buffer, start..start + mapping.len(), |source| {
+                        mapping.copy_from_slice(source)
+                    })
+                }
+                .expect("the destination was validated before mapping it");
+            },
+            |_, pixels| {
+                if write_checked(view, pixels, range.start).is_err() {
+                    self.set_error(GL_INVALID_OPERATION);
+                }
+            },
+        );
+    }
 }
 
 pub(crate) fn destination_bytes_of_get_buffer_sub_data(

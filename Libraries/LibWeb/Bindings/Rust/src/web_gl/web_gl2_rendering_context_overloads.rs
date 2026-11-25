@@ -8,8 +8,8 @@
 //!
 //! The operations of a WebGL 2 context that it has more overloads of than a WebGL 1 context.
 
-use super::buffer_source::{destination_bytes, list_bytes, source_bytes, write_checked};
-use super::constants::{GL_INVALID_ENUM, GL_INVALID_OPERATION, GL_INVALID_VALUE, GL_OUT_OF_MEMORY};
+use super::buffer_source::{list_bytes, source_bytes};
+use super::constants::{GL_INVALID_ENUM, GL_INVALID_OPERATION, GL_INVALID_VALUE};
 use super::pixel_unpacking::is_valid_2d_pixel_unpack_state;
 use super::state::{RenderingContext, WebGL2};
 use super::types::Float32List;
@@ -808,24 +808,7 @@ impl RenderingContext<WebGL2> {
         // If pixel store parameter constraints are not met, generates an INVALID_OPERATION error.
         // If dstData doesn't have enough space for the read operation starting at dstOffset, generate
         // INVALID_OPERATION.
-        let Ok(destination_bytes) = destination_bytes(&dst_data, dst_offset) else {
-            self.set_error(GL_INVALID_OPERATION);
-            return Ok(());
-        };
-
-        let Ok(buf_size) = i32::try_from(destination_bytes.len()) else {
-            self.set_error(GL_OUT_OF_MEMORY);
-            return Ok(());
-        };
-        self.proxy
-            .read_pixels_robust_angle(x, y, width, height, format, r#type, buf_size, |_, pixels| {
-                if pixels.is_empty() {
-                    return;
-                }
-                if write_checked(&dst_data, pixels, destination_bytes.start).is_err() {
-                    self.set_error(GL_INVALID_OPERATION);
-                }
-            });
+        self.read_pixels_into_view(x, y, width, height, format, r#type, &dst_data, dst_offset);
         Ok(())
     }
 
