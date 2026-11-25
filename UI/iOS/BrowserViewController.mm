@@ -293,7 +293,12 @@ static void interaction_diagnostic_log(char const* format, ...)
             controller->_didInjectInteractionProbe = YES;
             interaction_diagnostic_log("injecting javascript probe");
             controller->_webView->run_javascript(MUST(AK::String::from_utf8(
-                "document.querySelector('#js-state').textContent = 'UI-injected JavaScript ran'; location.hash = 'ui-injected-js-ran';"sv)));
+                "const checkbox = document.querySelector('#css-toggle');"
+                "checkbox.addEventListener('click', () => location.hash = 'injected-checkbox-clicked');"
+                "checkbox.addEventListener('change', () => location.hash = 'injected-checkbox-worked');"
+                "document.querySelector('#js-button').addEventListener('click', () => location.hash = 'injected-click-worked');"
+                "document.querySelector('#js-state').textContent = 'UI-injected JavaScript ran';"
+                "location.hash = 'ui-injected-js-ran';"sv)));
         }
     };
     _webView->on_loading_state_change = [weakSelf](bool loading) {
