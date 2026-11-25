@@ -590,7 +590,7 @@ static UIImage* toolbar_image(ToolbarIcon icon)
         self->_webView->zoom_in();
     }]];
     [menu addAction:[UIAlertAction actionWithTitle:@"Actual Size" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
-        self->_webView->set_zoom(1);
+        self->_webView->reset_zoom();
     }]];
     [menu addAction:[UIAlertAction actionWithTitle:@"Zoom Out" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
         self->_webView->zoom_out();

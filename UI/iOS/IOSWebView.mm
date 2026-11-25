@@ -125,11 +125,6 @@ void WebView::did_accept_presented_backing_store(i32, Gfx::IntRect)
         on_frame_available();
 }
 
-void WebView::update_zoom()
-{
-    handle_resize();
-}
-
 CGImageRef WebView::copy_current_frame() const
 {
     auto frame = backing_stores().displayed_frame();

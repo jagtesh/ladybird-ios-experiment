@@ -36,7 +36,6 @@ private:
     virtual Gfx::IntPoint to_content_position(Gfx::IntPoint point) const override { return point; }
     virtual Gfx::IntPoint to_widget_position(Gfx::IntPoint point) const override { return point; }
     virtual void did_accept_presented_backing_store(i32, Gfx::IntRect) override;
-    virtual void update_zoom() override;
 
     Web::DevicePixelSize m_viewport_size;
 };
