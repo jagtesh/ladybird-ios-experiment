@@ -149,12 +149,15 @@ def main():
                       f'app=$({simctl} get_app_container {sim} {APP_ID} app) || exit 1; '
                       'for helper in "$app"/*.app; do name=$(basename "$helper" .app); '
                       'chmod u+x "$helper/$name" || exit 1; done')
-                guest("launch", f"{simctl} launch --terminate-running-process {sim} {APP_ID}", 60)
+                guest("launch", f'{simctl} launch --terminate-running-process '
+                      f'--stderr="$HOME/{remote_dir}/startup.log" {sim} {APP_ID}', 60)
                 guest("test", f"python3 {cache}/tests/test_installed_simulator.py {sim} "
                       f"{remote_dir}/results --derived-data {cache}/DerivedData", 600)
                 metadata["passed"] = True
             finally:
                 failed_stage = metadata["stage"]
+                guest("collect launch log", f'if test -f {remote_dir}/startup.log; then '
+                      f'mv {remote_dir}/startup.log {remote_dir}/results/; fi')
                 sync("retrieve guest results", f"{target}:{remote_dir}/results/", str(run) + "/")
                 guest("remove transferred files", f"rm -rf {remote_dir}")
                 metadata["stage"] = failed_stage
