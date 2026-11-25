@@ -78,15 +78,29 @@ final class InteractionTests: XCTestCase {
         let address = app.textFields["Address"]
         let menu = app.buttons["Ladybird menu"]
         XCTAssertTrue(address.exists)
-        XCTAssertTrue(menu.isHittable)
+        XCTAssertTrue(menu.exists)
         XCTAssertGreaterThanOrEqual(menu.frame.minX, address.frame.maxX)
-        XCTAssertEqual(menu.frame.midY, address.frame.midY, accuracy: 1)
+        XCTAssertLessThanOrEqual(menu.frame.maxY, viewport[1])
+
+        // iOS 12 XCTest extends accessibility frames to the top of the window.
+        // Both horizontal edges and the bottom edge remain accurate.
+        func tapButton(_ button: XCUIElement) {
+            let target = CGVector(dx: button.frame.midX - app.frame.minX,
+                                  dy: button.frame.maxY - 10 - app.frame.minY)
+            app.coordinate(withNormalizedOffset: .zero).withOffset(target).tap()
+        }
 
         func choose(_ title: String) {
-            menu.tap()
+            tapButton(menu)
             let action = app.buttons[title]
             XCTAssertTrue(action.waitForExistence(timeout: 5), "Missing Ladybird menu action: \(title)")
-            action.tap()
+            if title == "Actual Size" {
+                let shot = XCTAttachment(screenshot: app.screenshot())
+                shot.name = "Ladybird toolbar and menu"
+                shot.lifetime = .keepAlways
+                add(shot)
+            }
+            tapButton(action)
         }
 
         choose("Actual Size")
