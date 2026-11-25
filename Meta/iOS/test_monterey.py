@@ -42,7 +42,7 @@ def main():
     run = Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=results))
     print(f"Results: {run}", flush=True)
     metadata = {"vm": args.vm, "commit": subprocess.check_output(
-        ["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip(), "passed": False}
+        ["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip(), "passed": False, "seconds": {}}
     checkout = hashlib.sha256(f"{socket.gethostname()}:{ROOT}".encode()).hexdigest()[:16]
     cache = f".ladybird-test/{checkout}"
     remote_dir = f"{cache}/runs/{run.name}"
@@ -52,9 +52,13 @@ def main():
         metadata["stage"] = stage
         print(stage, flush=True)
         print(stage, file=log)
-        result = subprocess.run(command, cwd=ROOT, timeout=timeout, text=True, env=env,
-                                stdout=subprocess.PIPE if capture else log, stderr=log)
-        result.check_returncode()
+        started = time.monotonic()
+        try:
+            result = subprocess.run(command, cwd=ROOT, timeout=timeout, text=True, env=env,
+                                    stdout=subprocess.PIPE if capture else log, stderr=log)
+            result.check_returncode()
+        finally:
+            metadata["seconds"][stage] = round(time.monotonic() - started, 2)
         return result.stdout.strip() if capture else None
 
     metadata["stage"] = "select app"
@@ -72,6 +76,7 @@ def main():
         call("check architecture", ["lipo", "-verify_arch", "x86_64", binary], 15)
         platform = call("check simulator platform", ["xcrun", "vtool", "-arch", "x86_64", "-show-build", binary],
                         15, capture=True)
+        metadata["mach_o_build"] = platform
         if not re.search(r"^\s*(platform IOSSIMULATOR|cmd LC_VERSION_MIN_IPHONEOS)\s*$", platform, re.M):
             raise ValueError("expected an iOS Simulator executable")
         with binary.open("rb") as stream:
@@ -104,6 +109,7 @@ def main():
                 ssh += ["-o", "NumberOfPasswordPrompts=1"]
             else:
                 ssh += ["-o", "BatchMode=yes"]
+
             def guest(stage, command, timeout=60, capture=False):
                 return call(stage, [*ssh, target, command], timeout, capture=capture, env=env)
 
