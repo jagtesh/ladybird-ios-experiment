@@ -70,6 +70,45 @@ final class InteractionTests: XCTestCase {
         _ = try wait("Iframe button did not activate") { $0.iframeClicked == true }
     }
 
+    func testLadybirdToolbar() throws {
+        let state = try openFixture()
+        let viewport = try XCTUnwrap(state.viewport)
+        XCTAssertEqual(viewport.count, 3)
+        let unzoomedWidth = viewport[2]
+        let address = app.textFields["Address"]
+        let menu = app.buttons["Ladybird menu"]
+        XCTAssertTrue(address.exists)
+        XCTAssertTrue(menu.isHittable)
+        XCTAssertGreaterThanOrEqual(menu.frame.minX, address.frame.maxX)
+        XCTAssertEqual(menu.frame.midY, address.frame.midY, accuracy: 1)
+
+        func choose(_ title: String) {
+            menu.tap()
+            let action = app.buttons[title]
+            XCTAssertTrue(action.waitForExistence(timeout: 5), "Missing Ladybird menu action: \(title)")
+            action.tap()
+        }
+
+        choose("Actual Size")
+        _ = try wait("Actual Size did not restore the viewport") {
+            guard let width = $0.width else { return false }
+            return abs(width - unzoomedWidth) <= 1
+        }
+        choose("Zoom In")
+        _ = try wait("Zoom In did not change the page layout") {
+            guard let width = $0.width else { return false }
+            return width < unzoomedWidth - 1
+        }
+        choose("Zoom Out")
+        _ = try wait("Zoom Out did not restore the page layout") {
+            guard let width = $0.width else { return false }
+            return abs(width - unzoomedWidth) <= 1
+        }
+        choose("Open Start Page")
+        _ = try wait("Start page did not load") { $0.url == "about:newtab" && $0.title == "New tab" }
+        XCTAssertEqual(address.value as? String, "about:newtab")
+    }
+
     func testKeyboardSubmission() throws {
         let state = try openFixture()
         try tap(state.input, state)
