@@ -20,6 +20,12 @@ add_executable(ladybird MACOSX_BUNDLE
 )
 
 set(LADYBIRD_IOS_APP_ICONS
+    Icons/ToolbarBack@2x.png
+    Icons/ToolbarForward@2x.png
+    Icons/ToolbarNightMode@2x.png
+    Icons/ToolbarReload@2x.png
+    Icons/ToolbarStartPage@2x.png
+    Icons/ToolbarStop@2x.png
     Icons/AppIcon20.png
     Icons/AppIcon20@2x.png
     Icons/AppIcon29.png
