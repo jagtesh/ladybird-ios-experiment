@@ -13,7 +13,7 @@ replace the requested output package.
 The build and package host needs:
 
 - Xcode's current iPhoneOS SDK, with the deployment target fixed at iOS 12.0;
-- the iPhoneOS 12.4 SDK headers as a compatibility reference when auditing API availability;
+- the optional iPhoneOS 12.4 SDK for the isolated comparison build below;
 - Rust's `aarch64-apple-ios` standard library;
 - `ldid`, `dpkg-deb`, `otool`, `lipo`, and `/usr/bin/file`;
 - `iproxy`, `scp`, and `ssh` only for an authorized device install.
@@ -23,6 +23,39 @@ Install the two packaging tools on this Mac with Homebrew if they are absent:
 ```sh
 brew install ldid dpkg
 ```
+
+## Comparing SDKs on the same iPad
+
+Place iPhoneOS12.4.sdk in `Build/Toolchain/`. Run
+`Meta/iOS/build_sdk12.sh probe` to compile and link an A7 device executable
+with those SDK declarations and current libc++ headers. The probe checks the
+header version at compile time and, when executed, checks that sending to a
+closed socket returns EPIPE with SIGPIPE set to its default disposition. Its
+device-to-simulator conversion passed on iOS 27.0; hardware validation is pending.
+The current linker records SDK 12.0 for this SDK, so inspect the compiler
+command's sysroot and the checked header version when verifying provenance.
+
+`Meta/iOS/build_sdk12.sh build` uses a dedicated target triplet and keeps
+vcpkg targets, dependency work, CMake objects and Cargo output in
+`Build/ios-sdk12/`. The working comparison build lives in `Build/ios-release/`.
+Keep the source commit, fixtures and package features matched for a device A/B.
+
+The full 12.4 build currently stops at ANGLE `chromium_7258#2`, commit
+`d9fc4a372074b1079c193c422fc4a180e79b6636`. Both configurations use
+`angle[core,metal]`, `USE_METAL=ON` and minimum iOS 12.0. The working archive
+contains `rx::DisplayMtl::initialize`. With the 12.4 sysroot, ANGLE's
+`src/common/platform.h:150` emits `iOS 17 SDK or newer is required.`
+Its Metal backend uses `MTLGPUFamily` and `-[MTLDevice supportsFamily:]`
+in `src/libANGLE/renderer/metal/mtl_utils.mm`, outside an SDK-version guard.
+Those declarations are absent from the 12.4 Metal headers.
+
+A strict old-SDK build requires a Metal backend port, beginning with the GPU
+family capability queries and checking shader and presentation behavior on
+the A7. A narrower experiment can keep the existing ANGLE archive identical
+in both variants, vary the SDK of one suspect component, and compare the same
+interaction trace on the iPad. Label that experiment mixed-SDK and record the
+reused archive and its build provenance. The strict build stops on the first
+incompatible dependency so these experiments stay distinguishable.
 
 ## Validate and package
 
