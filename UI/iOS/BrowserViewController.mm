@@ -12,7 +12,28 @@
 #include <AK/Utf16String.h>
 #include <LibWebView/URL.h>
 #include <UI/iOS/IOSWebView.h>
+#include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
+#include <unistd.h>
+
+static constexpr auto interaction_diagnostic_path = "/tmp/ladybird-interaction.log";
+
+static void interaction_diagnostic_log(char const* format, ...)
+{
+    auto* file = fopen(interaction_diagnostic_path, "a");
+    if (!file)
+        return;
+    va_list arguments;
+    va_start(arguments, format);
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wformat-nonliteral"
+    vfprintf(file, format, arguments);
+#pragma clang diagnostic pop
+    va_end(arguments);
+    fputc('\n', file);
+    fclose(file);
+}
 
 @interface LadybirdContentView : UIView <UIKeyInput>
 - (instancetype)initWithWebView:(Ladybird::IOS::WebView*)webView;
@@ -25,6 +46,7 @@
     CGPoint _lastPanTranslation;
     CADisplayLink* _displayLink;
     BOOL _framePending;
+    NSUInteger _acceptedFrameCount;
 }
 
 - (instancetype)initWithWebView:(Ladybird::IOS::WebView*)webView
@@ -69,6 +91,7 @@
     // text. Send it as a key event so single-line controls can perform their
     // Enter default action (including submitting a form).
     if ([text isEqualToString:@"\n"] || [text isEqualToString:@"\r"]) {
+        interaction_diagnostic_log("ui return");
         _webView->send_return();
         return;
     }
@@ -93,6 +116,8 @@
 
 - (void)frameAvailable
 {
+    ++_acceptedFrameCount;
+    interaction_diagnostic_log("frame accepted count=%lu", static_cast<unsigned long>(_acceptedFrameCount));
     _framePending = YES;
     _displayLink.paused = NO;
 }
@@ -136,7 +161,9 @@
     // half of the click. The old raw-touch path sent MouseDown first, then
     // frequently lost MouseUp when the pan recognizer noticed finger jitter.
     [self.window endEditing:YES];
-    auto point = [self devicePointForViewPoint:[recognizer locationInView:self]];
+    auto viewPoint = [recognizer locationInView:self];
+    auto point = [self devicePointForViewPoint:viewPoint];
+    interaction_diagnostic_log("ui tap view=%.1f,%.1f device=%d,%d", viewPoint.x, viewPoint.y, point.x().value(), point.y().value());
     _webView->send_touch(point, Web::MouseEvent::Type::MouseDown);
     _webView->send_touch(point, Web::MouseEvent::Type::MouseUp);
 }
@@ -167,11 +194,14 @@
     UITextField* _locationField;
     UIButton* _backButton;
     UIButton* _forwardButton;
+    BOOL _didInjectInteractionProbe;
 }
 
 - (void)viewDidLoad
 {
     [super viewDidLoad];
+    unlink(interaction_diagnostic_path);
+    interaction_diagnostic_log("view did load");
     self.view.backgroundColor = UIColor.whiteColor;
 
     auto scale = UIScreen.mainScreen.scale;
@@ -248,14 +278,34 @@
         if (!controller)
             return;
         auto serialized = url.serialize().to_byte_string();
+        interaction_diagnostic_log("url %s", serialized.characters());
         controller->_locationField.text = [NSString stringWithUTF8String:serialized.characters()];
         [controller updateNavigationButtons];
     };
-    _webView->on_loading_state_change = [weakSelf](bool) {
+    _webView->on_load_finish = [weakSelf](auto const& url) {
         VERIFY(NSThread.isMainThread);
+        auto* controller = weakSelf;
+        if (!controller)
+            return;
+        auto serialized = url.serialize().to_byte_string();
+        interaction_diagnostic_log("load finish %s", serialized.characters());
+        if (!controller->_didInjectInteractionProbe && serialized.starts_with("about:interaction"sv)) {
+            controller->_didInjectInteractionProbe = YES;
+            interaction_diagnostic_log("injecting javascript probe");
+            controller->_webView->run_javascript(MUST(AK::String::from_utf8(
+                "document.querySelector('#js-state').textContent = 'UI-injected JavaScript ran'; location.hash = 'ui-injected-js-ran';"sv)));
+        }
+    };
+    _webView->on_loading_state_change = [weakSelf](bool loading) {
+        VERIFY(NSThread.isMainThread);
+        interaction_diagnostic_log("loading %d", loading);
         auto* controller = weakSelf;
         if (controller)
             [controller updateNavigationButtons];
+    };
+    _webView->on_finish_handling_mouse_event = [](auto const& event, auto result) {
+        interaction_diagnostic_log("input ack id=%llu type=%u result=%u",
+            static_cast<unsigned long long>(event.id), static_cast<unsigned>(event.type), static_cast<unsigned>(result));
     };
     _webView->on_input_method_state_change = [weakSelf] {
         VERIFY(NSThread.isMainThread);
@@ -278,8 +328,10 @@
     if (_webView) {
         _webView->on_frame_available = nullptr;
         _webView->on_url_change = nullptr;
+        _webView->on_load_finish = nullptr;
         _webView->on_loading_state_change = nullptr;
         _webView->on_input_method_state_change = nullptr;
+        _webView->on_finish_handling_mouse_event = nullptr;
     }
 }
 
