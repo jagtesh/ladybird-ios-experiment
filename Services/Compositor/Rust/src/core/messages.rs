@@ -12,7 +12,7 @@ use crate::canvas_2d_contexts::ContextCreation;
 use crate::display_list_chunk_stores::chunks_of_list_sent_whole;
 use crate::host::{PresentationId, WebContentClientId};
 use crate::raster_host::SharedMemory;
-use crate::webgl::host::{ContextOptions, MappedMemory};
+use crate::webgl::host::{ContextOptions, MappedMemory, PresentOutcome};
 use crate::webgl::replay::ReplayError;
 use libcompositing_rust::display_list::commands::CanvasId;
 use libcompositing_rust::display_list::replay::{ReplayFrame, ReplaySelection, replay_display_list};
@@ -428,7 +428,8 @@ impl compositor_web_content_server::Stub for MessagesFromWebContent<'_> {
     }
 
     fn webgl_present_canvas(&mut self, message: WebglPresentCanvas) -> Result<(), Misbehavior> {
-        self.core
+        let outcome = self
+            .core
             .webgl_contexts()
             .present(
                 self.core.raster(),
@@ -436,7 +437,13 @@ impl compositor_web_content_server::Stub for MessagesFromWebContent<'_> {
                 message.canvas_id,
                 message.preserve_drawing_buffer,
             )
-            .map_err(misbehavior)
+            .map_err(misbehavior)?;
+        // An animated canvas can change while the page display list stays identical.
+        if outcome == PresentOutcome::Presented {
+            self.core
+                .canvas_content_changed(self.client_id, message.canvas_id.0, self.now);
+        }
+        Ok(())
     }
 
     fn webgl_clear_drawing_buffer(&mut self, message: WebglClearDrawingBuffer) -> Result<(), Misbehavior> {

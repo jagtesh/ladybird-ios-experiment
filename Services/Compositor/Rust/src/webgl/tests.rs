@@ -14,7 +14,7 @@ use libcompositing_rust::webgl::wire::{
 use libgfx_rust::{IntRect, IntSize};
 
 use super::gl::recording;
-use super::host::{ContextOptions, ImageConversionOutcome};
+use super::host::{ContextOptions, ImageConversionOutcome, PresentOutcome};
 use super::replay::ReplayError;
 use super::testing::{FakeHost, TestMemory, record, reset, take_calls};
 use super::{WebGLContexts, gl_constants::*};
@@ -757,7 +757,10 @@ fn a_held_video_frame_is_copied_on_the_gpu_where_it_can_be() {
 fn a_drawing_buffer_that_is_not_preserved_is_cleared_before_the_next_frame() {
     let host = FakeHost::default();
     let (mut contexts, canvas_id) = contexts_with_one(&host, false);
-    contexts.present(&host, CLIENT, canvas_id, false).unwrap();
+    assert_eq!(
+        contexts.present(&host, CLIENT, canvas_id, false).unwrap(),
+        PresentOutcome::Presented
+    );
     let pixels = TestMemory::new(&[0; 16]);
     let rect = IntRect {
         x: 0,
@@ -768,7 +771,10 @@ fn a_drawing_buffer_that_is_not_preserved_is_cleared_before_the_next_frame() {
     contexts
         .read_back_drawing_buffer(&host, CLIENT, canvas_id, rect, Some(&pixels))
         .unwrap();
-    contexts.present(&host, CLIENT, canvas_id, false).unwrap();
+    assert_eq!(
+        contexts.present(&host, CLIENT, canvas_id, false).unwrap(),
+        PresentOutcome::ShowedPresentedFrame
+    );
     replay(
         &mut contexts,
         &host,
