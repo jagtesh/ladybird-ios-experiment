@@ -481,7 +481,7 @@ impl CompositorCore {
             shows_no_store: prepared_frame.window_server_shows_every_layer,
             sublayers,
         });
-        presenting.did_submit_prepared_frame(pending_frame.viewport_rect);
+        presenting.did_submit_prepared_frame(pending_frame.viewport_rect, now);
         // Handing the frame to the client before its GPU work finishes keeps it ahead of the window server's deadline for
         // the next refresh. A client that reads frames from CPU memory does not wait for that work, so it gets each frame
         // once it is done.
@@ -490,7 +490,10 @@ impl CompositorCore {
             && !presenting.presents_from_cpu_memory
             && self.frame_hand_off(context_id) == FrameHandOff::OnceGpuWorkIsScheduled;
         drop(presenting);
-        if hands_off_early {
+        if token == 0 {
+            // The raster host completed this software frame synchronously.
+            self.gpu_work_finished_inner(token, now);
+        } else if hands_off_early {
             self.raster.hand_off_once_gpu_work_is_scheduled(token);
         }
     }

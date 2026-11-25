@@ -1511,6 +1511,13 @@ Vector<RemoteSublayer>* CompositorState::build_sublayers(Web::CompositorContextI
 
 u64 CompositorState::submit_frame(Gfx::PaintingSurface* surface)
 {
+    // A CPU raster surface is ready as soon as its flush hook returns. Waiting for another
+    // event-loop turn can leave it behind the next batch of WebGL replay work.
+    if (!m_skia_backend_context && (!surface || !surface->skia_backend_context())) {
+        if (surface)
+            surface->flush();
+        return 0;
+    }
     auto token = m_next_gpu_work_token++;
     m_gpu_work_in_flight.set(token);
     auto& event_loop = Core::EventLoop::current();

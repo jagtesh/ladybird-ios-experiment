@@ -202,6 +202,7 @@ pub struct ContextPresenting {
     pending_present_frame: Option<PendingFrame>,
     pending_present_frame_scheduled: bool,
     presented_frame: Option<IntRect>,
+    last_frame_submission: Option<MonotonicTime>,
     frame_generation: u64,
 
     frame_without_store_in_flight: bool,
@@ -244,6 +245,7 @@ impl ContextPresenting {
             pending_present_frame: None,
             pending_present_frame_scheduled: false,
             presented_frame: None,
+            last_frame_submission: None,
             frame_generation: 0,
             frame_without_store_in_flight: false,
             backing_stores: BackingStores::default(),
@@ -692,7 +694,18 @@ impl ContextPresenting {
             .is_some_and(|painted_frame| painted_frame.draws_canvas(canvas_id))
     }
 
-    pub fn did_submit_prepared_frame(&mut self, viewport_rect: IntRect) {
+    pub fn software_frame_is_overdue(&self, now: MonotonicTime) -> bool {
+        self.presents_to_client
+            && self.presents_from_cpu_memory
+            && !self.window_resize_in_progress
+            && self.last_frame_submission.is_some_and(|last| {
+                let interval_ns = (1_000_000_000.0 / self.display_refresh_rate) as i64;
+                now.nanoseconds() - last.nanoseconds() >= 2 * interval_ns
+            })
+    }
+
+    pub fn did_submit_prepared_frame(&mut self, viewport_rect: IntRect, now: MonotonicTime) {
+        self.last_frame_submission = Some(now);
         self.presented_frame = Some(viewport_rect);
     }
 

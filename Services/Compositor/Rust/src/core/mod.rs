@@ -706,6 +706,18 @@ impl CompositorCore {
             .collect();
         for context_id in context_ids {
             self.present_changed_live_content(context_id, now);
+            // A slow canvas replay can monopolize the same event loop that delivers display
+            // ticks. Publish the latest complete pixels before accepting more drawing work.
+            if !self.gpu.has_gpu
+                && self.context_is_effectively_visible_inner(context_id)
+                && let Some(presenting) = self.presenting_of(context_id)
+                && presenting.borrow().software_frame_is_overdue(now)
+            {
+                let frame = presenting.borrow_mut().take_pending_present_frame_if_unblocked();
+                if let Some(frame) = frame {
+                    self.present_frame(context_id, frame, now);
+                }
+            }
         }
         self.finish_entry(now);
     }
