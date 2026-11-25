@@ -19,8 +19,8 @@ def visible_frame_ids(video):
     # Sample the centers of all ten stripes, away from the status bar, toolbar, and screen edges.
     pixels = subprocess.check_output([
         "ffmpeg", "-nostdin", "-v", "error", "-i", str(video), "-an",
-        "-vf", "crop=iw:2:0:ih/2,scale=10:1:flags=neighbor,format=rgb24",
-        "-vsync", "0", "-f", "rawvideo", "pipe:1",
+        "-vf", "crop=iw:2:0:ih/2,format=rgb24,scale=10:1:flags=neighbor",
+        "-fps_mode", "passthrough", "-f", "rawvideo", "pipe:1",
     ], timeout=45)
     frames = []
     for offset in range(0, len(pixels), 30):
