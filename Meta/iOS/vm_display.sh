@@ -12,6 +12,9 @@ Usage: vm_display.sh PRESET [TART_VM]
 
 The default VM is ladybird-monterey. Start Tart on a Retina display for HiDPI.
 A running VM picks up the new configuration at its next full stop and start.
+If Monterey shows tiny text, select the 2x mode inside the guest. From this
+directory, run (adjust the VM name and SSH account as needed):
+  ssh "admin@$(tart ip ladybird-monterey)" 'xcrun swift -' < vm_hidpi.swift
 HELP
 }
 
