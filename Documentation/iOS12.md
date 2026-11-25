@@ -111,6 +111,37 @@ Install the two packaging tools on this Mac with Homebrew if they are absent:
 brew install ldid dpkg
 ```
 
+## WebGL 1 readback and frame cadence
+
+From the checkout, run the bounded server and open the printed URL in the
+browser under test. Use a distinct run label for each build and trial.
+
+```sh
+python3 Meta/iOS/webgl_probe.py --duration 300 > webgl-results.jsonl
+```
+
+The server listens on loopback by default. For a physical iPad on the same
+network, pass `--bind MAC_LAN_IP` and use that address on the iPad. Keep the
+tab visible until the report appears and shows `Upload HTTP 204`. The server
+prints newline-delimited JSON for both passes and failures. A connection or
+script failure before reporting is not a pass.
+
+Example query for an attached depth renderbuffer at a larger, non-square size:
+
+```text
+?run=ipad-depth-01&width=768&height=512&attachment=depth
+```
+
+Width and height default to 256 and accept 64–2048. `attachment=texture`
+renders into an offscreen RGBA texture and samples it back onto the canvas.
+`attachment=depth` also verifies that a later, farther triangle fails the
+depth test in a DEPTH_COMPONENT16 attachment. Use `default-context=1` to
+test the browser's default context attributes instead of the minimal context.
+All modes check asymmetric triangle samples, odd-width padded pixel readback,
+and GL errors before timing 120 animation-frame intervals after 30 warm-up
+frames. The callback cadence is not a GPU throughput or presented-frame
+measurement. Record the build, iPad model, and OS alongside the run label.
+
 ## Comparing SDKs on the same iPad
 
 Place iPhoneOS12.4.sdk in `Build/Toolchain/`. Run
