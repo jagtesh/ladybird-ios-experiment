@@ -760,24 +760,20 @@ void OpenGLContext::flush_drawing_buffer()
 #ifdef ENABLE_WEBGL
     make_current();
 
-    // "Before the drawing buffer is presented for compositing the implementation shall ensure that all rendering operations have been flushed to the drawing buffer."
-    // With Metal, glFlush flushes the command buffer, but without waiting for it to be scheduled or completed.
-    // eglWaitUntilWorkScheduledANGLE flushes the command buffer, and waits until it has been scheduled, hence the name.
-    // eglWaitUntilWorkScheduledANGLE only has an effect on CGL and Metal backends, so use it on Apple platforms.
-#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
-    if (m_impl->uses_cpu_painting_surface)
-        glFinish();
-    else
-        eglWaitUntilWorkScheduledANGLE(m_impl->display);
-#    else
-    // FIXME: CPU sync for now, but it would be better to export a fence and have Skia wait for it before reading from a
-    //        shared surface
-    glFinish();
+#    if defined(ENABLE_WEBGL_CPU_PAINTING_SURFACE)
+    if (m_impl->uses_cpu_painting_surface) {
+        // Reading pixels into client memory already waits for rendering to finish.
+        copy_default_framebuffer_to_cpu_painting_surface();
+        return;
+    }
 #    endif
 
-#    if defined(ENABLE_WEBGL_CPU_PAINTING_SURFACE)
-    if (m_impl->uses_cpu_painting_surface)
-        copy_default_framebuffer_to_cpu_painting_surface();
+    // Shared surfaces need synchronization with the compositor that reads them.
+#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+    eglWaitUntilWorkScheduledANGLE(m_impl->display);
+#    else
+    // FIXME: Export a fence and have Skia wait for it before reading the shared surface.
+    glFinish();
 #    endif
 #endif
 }
