@@ -153,7 +153,8 @@ Vector<ByteString> Process::helper_process_environment(ProcessType type)
         if (auto root = Core::Environment::get("SIMULATOR_ROOT"sv); root.has_value()) {
             environment.append(ByteString::formatted("DYLD_ROOT_PATH={}", *root));
             for (auto entry : Core::Environment::entries()) {
-                if (entry.name.starts_with("SIMULATOR_"sv) || entry.name == "XPC_SIMULATOR_LAUNCHD_NAME"sv)
+                // Rust uses this older CoreSimulator variable to read the runtime version on iOS 12.
+                if (entry.name.starts_with("SIMULATOR_"sv) || entry.name == "IPHONE_SIMULATOR_ROOT"sv || entry.name == "XPC_SIMULATOR_LAUNCHD_NAME"sv)
                     environment.append(entry.full_entry);
             }
         }
