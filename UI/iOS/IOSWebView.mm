@@ -7,7 +7,6 @@
 #include <AK/RefPtr.h>
 #include <AK/Utf16String.h>
 #import <Foundation/Foundation.h>
-#include <TargetConditionals.h>
 #include <LibGfx/Bitmap.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebView/PageBackingStores.h>
@@ -22,11 +21,11 @@ static void release_bitmap_provider(void* info, void const*, size_t)
 
 bool WebView::presents_iosurface_directly()
 {
+#ifdef GFX_SHARED_IMAGES_USE_IOSURFACE
     auto* value = NSProcessInfo.processInfo.environment[@"LADYBIRD_IOS_DIRECT_SURFACE"];
-#if TARGET_OS_SIMULATOR
-    return [value isEqualToString:@"1"];
-#else
     return ![value isEqualToString:@"0"];
+#else
+    return false;
 #endif
 }
 
@@ -139,11 +138,15 @@ void WebView::did_accept_presented_backing_store(i32, Gfx::IntRect)
 
 CFTypeRef WebView::copy_current_surface() const
 {
+#ifdef GFX_SHARED_IMAGES_USE_IOSURFACE
     auto frame = backing_stores().displayed_frame();
     if (!frame.has_value() || !frame->shared_image_buffer)
         return nullptr;
     auto surface = static_cast<CFTypeRef>(frame->shared_image_buffer->iosurface_handle().core_foundation_pointer());
     return surface ? CFRetain(surface) : nullptr;
+#else
+    return nullptr;
+#endif
 }
 
 CGImageRef WebView::copy_current_frame() const

@@ -40,7 +40,7 @@ static NonnullRefPtr<Gfx::PaintingSurface> create_shareable_bitmap_backing_store
 #ifdef AK_OS_MACOS
     if (skia_backend_context)
         return Gfx::PaintingSurface::create_from_shared_image_buffer(buffer, *skia_backend_context).release_nonnull();
-#elif defined(AK_OS_IOS)
+#elif defined(GFX_SHARED_IMAGES_USE_IOSURFACE)
     if (skia_backend_context && skia_backend_context->can_hold_texture_of_size(size)) {
         if (auto surface = Gfx::PaintingSurface::create_from_shared_image_buffer(buffer, *skia_backend_context))
             return surface.release_nonnull();
@@ -191,7 +191,7 @@ ErrorOr<NewBackingStore> create_backing_store(RustFFI::StoreKind kind, Gfx::IntS
 
 bool shared_image_buffer_is_in_use([[maybe_unused]] Gfx::SharedImageBuffer const& buffer)
 {
-#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+#ifdef GFX_SHARED_IMAGES_USE_IOSURFACE
     // The send right exported to the UI counts as use as well, so a freshly published store reads as in use until the
     // UI has imported it.
     return buffer.iosurface_handle().is_in_use();

@@ -14,7 +14,7 @@
 
 namespace Gfx {
 
-#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+#ifdef GFX_SHARED_IMAGES_USE_IOSURFACE
 static constexpr auto shared_image_buffer_format = BitmapFormat::BGRA8888;
 static constexpr auto shared_image_buffer_alpha_type = AlphaType::Premultiplied;
 
@@ -82,7 +82,7 @@ SharedImageBuffer SharedImageBuffer::create(IntSize size)
 
 ErrorOr<SharedImageBuffer> SharedImageBuffer::try_create(IntSize size)
 {
-#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+#ifdef GFX_SHARED_IMAGES_USE_IOSURFACE
     auto iosurface_handle = TRY(Core::IOSurfaceHandle::try_create(size.width(), size.height()));
     auto bitmap = create_bitmap_from_iosurface(iosurface_handle);
     return SharedImageBuffer(move(iosurface_handle), move(bitmap));
@@ -93,7 +93,7 @@ ErrorOr<SharedImageBuffer> SharedImageBuffer::try_create(IntSize size)
 
 ErrorOr<void> SharedImageBuffer::check_can_import(SharedImage const& shared_image)
 {
-#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+#ifdef GFX_SHARED_IMAGES_USE_IOSURFACE
     TRY(Core::IOSurfaceHandle::from_mach_port(shared_image.m_port));
 #else
     (void)shared_image;
@@ -103,7 +103,7 @@ ErrorOr<void> SharedImageBuffer::check_can_import(SharedImage const& shared_imag
 
 ErrorOr<SharedImageBuffer> SharedImageBuffer::import_from_shared_image(SharedImage shared_image)
 {
-#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+#ifdef GFX_SHARED_IMAGES_USE_IOSURFACE
     auto iosurface_handle = TRY(Core::IOSurfaceHandle::from_mach_port(shared_image.m_port));
     auto bitmap = create_bitmap_from_iosurface(iosurface_handle);
     return SharedImageBuffer(move(iosurface_handle), move(bitmap));
@@ -145,7 +145,7 @@ SharedImageBuffer::~SharedImageBuffer() = default;
 
 SharedImage SharedImageBuffer::export_shared_image() const
 {
-#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+#ifdef GFX_SHARED_IMAGES_USE_IOSURFACE
     return SharedImage { m_iosurface_handle.create_mach_port() };
 #else
     return SharedImage { ShareableBitmap { bitmap(), ShareableBitmap::ConstructWithKnownGoodBitmap } };

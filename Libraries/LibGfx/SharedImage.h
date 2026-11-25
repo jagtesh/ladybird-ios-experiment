@@ -16,7 +16,17 @@
 #include <LibIPC/File.h>
 #include <LibIPC/Forward.h>
 
-#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+#ifdef AK_OS_IOS
+#    include <TargetConditionals.h>
+#endif
+
+// The legacy iOS simulator does not deliver frames over the IOSurface Mach
+// transport. Keep the CPU shared-bitmap path available there.
+#if defined(AK_OS_MACOS) || (defined(AK_OS_IOS) && !TARGET_OS_SIMULATOR)
+#    define GFX_SHARED_IMAGES_USE_IOSURFACE
+#endif
+
+#ifdef GFX_SHARED_IMAGES_USE_IOSURFACE
 #    include <LibCore/MachPort.h>
 #endif
 
@@ -24,7 +34,7 @@ namespace Gfx {
 
 class SharedImageBuffer;
 
-#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
+#ifndef GFX_SHARED_IMAGES_USE_IOSURFACE
 // NOTE: The texture behind the handle is always DXGI_FORMAT_R8G8B8A8_UNORM with premultiplied alpha.
 struct WindowsD3DHandle {
     IntSize size;
@@ -52,7 +62,7 @@ public:
     SharedImage& operator=(SharedImage&&) = default;
     ~SharedImage() = default;
 
-#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+#ifdef GFX_SHARED_IMAGES_USE_IOSURFACE
     explicit SharedImage(Core::MachPort&&);
 #else
     explicit SharedImage(ShareableBitmap);
@@ -61,7 +71,7 @@ public:
 #endif
 
 private:
-#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+#ifdef GFX_SHARED_IMAGES_USE_IOSURFACE
     Core::MachPort m_port;
 #else
     Variant<ShareableBitmap, LinuxDmaBufHandle, WindowsD3DHandle> m_data;
@@ -80,7 +90,7 @@ private:
 
 namespace IPC {
 
-#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
+#ifndef GFX_SHARED_IMAGES_USE_IOSURFACE
 template<>
 ErrorOr<void> encode(Encoder&, Gfx::WindowsD3DHandle const&);
 

@@ -22,7 +22,7 @@
 #include <gpu/ganesh/GrDirectContext.h>
 #include <gpu/ganesh/SkSurfaceGanesh.h>
 
-#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+#ifdef GFX_SHARED_IMAGES_USE_IOSURFACE
 #    include <gpu/ganesh/mtl/GrMtlBackendSurface.h>
 #elif defined(USE_VULKAN_DMABUF_IMAGES)
 #    include <LibGfx/VulkanImage.h>
@@ -66,7 +66,7 @@ PaintingSurface::Impl& PaintingSurface::impl() const
     return *static_cast<Impl*>(Compositor::RustFFI::compositor_painting_surface_skia_surface(this));
 }
 
-#if defined(AK_OS_MACOS) || defined(AK_OS_IOS) || defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_DIRECTX)
+#if defined(GFX_SHARED_IMAGES_USE_IOSURFACE) || defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_DIRECTX)
 static GrSurfaceOrigin origin_to_sk_origin(PaintingSurface::Origin origin)
 {
     switch (origin) {
@@ -219,7 +219,7 @@ NonnullRefPtr<PaintingSurface> PaintingSurface::wrap_bitmap(Bitmap& bitmap, Text
     return adopt_impl(size, make<Impl>(RefPtr<SkiaBackendContext> {}, surface, bitmap));
 }
 
-#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+#ifdef GFX_SHARED_IMAGES_USE_IOSURFACE
 RefPtr<PaintingSurface> PaintingSurface::create_from_shared_image_buffer(SharedImageBuffer& shared_image_buffer, NonnullRefPtr<SkiaBackendContext> context, Origin origin)
 {
     auto const& iosurface_handle = shared_image_buffer.iosurface_handle();

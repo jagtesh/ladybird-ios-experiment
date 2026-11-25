@@ -439,7 +439,7 @@ static void with_texture_bound(GLenum target, GLuint texture, Callback callback)
 }
 #endif
 
-#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+#ifdef GFX_SHARED_IMAGES_USE_IOSURFACE
 bool OpenGLContext::allocate_iosurface_color_buffer(ColorBuffer& color_buffer, Gfx::IntSize size, Gfx::PaintingSurface::Origin origin)
 {
     if (!m_skia_backend_context || !m_skia_backend_context->can_hold_texture_of_size(size))
@@ -936,7 +936,7 @@ bool OpenGLContext::allocate_color_buffer(ColorBuffer& color_buffer)
 
 bool OpenGLContext::allocate_shared_color_buffer([[maybe_unused]] ColorBuffer& color_buffer, [[maybe_unused]] Gfx::IntSize size, [[maybe_unused]] Gfx::PaintingSurface::Origin origin)
 {
-#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+#    ifdef GFX_SHARED_IMAGES_USE_IOSURFACE
     return allocate_iosurface_color_buffer(color_buffer, size, origin);
 #    elif defined(USE_VULKAN_DMABUF_IMAGES)
     return allocate_vkimage_color_buffer(color_buffer, size, origin);
