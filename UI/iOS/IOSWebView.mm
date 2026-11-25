@@ -7,6 +7,7 @@
 #include <AK/RefPtr.h>
 #include <AK/Utf16String.h>
 #import <Foundation/Foundation.h>
+#include <TargetConditionals.h>
 #include <LibGfx/Bitmap.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebView/PageBackingStores.h>
@@ -19,13 +20,23 @@ static void release_bitmap_provider(void* info, void const*, size_t)
     delete static_cast<RefPtr<Gfx::Bitmap>*>(info);
 }
 
+bool WebView::presents_iosurface_directly()
+{
+    auto* value = NSProcessInfo.processInfo.environment[@"LADYBIRD_IOS_DIRECT_SURFACE"];
+#if TARGET_OS_SIMULATOR
+    return [value isEqualToString:@"1"];
+#else
+    return ![value isEqualToString:@"0"];
+#endif
+}
+
 NonnullOwnPtr<WebView> WebView::create(Web::DevicePixelSize viewport_size, double device_pixel_ratio)
 {
     auto view = adopt_own(*new WebView(viewport_size));
     view->initialize_tab(Web::HTML::VisibilityState::Visible);
     // All methods which access traversable() must run after initialize_tab().
     view->set_device_pixel_ratio_for_testing(view->page(), device_pixel_ratio);
-    view->set_presents_from_cpu_memory(true);
+    view->set_presents_from_cpu_memory(!presents_iosurface_directly());
     view->set_window_size(viewport_size.to_type<int>());
     view->set_has_system_focus(true);
     return view;
@@ -124,6 +135,15 @@ void WebView::did_accept_presented_backing_store(i32, Gfx::IntRect)
 {
     if (on_frame_available)
         on_frame_available();
+}
+
+CFTypeRef WebView::copy_current_surface() const
+{
+    auto frame = backing_stores().displayed_frame();
+    if (!frame.has_value() || !frame->shared_image_buffer)
+        return nullptr;
+    auto surface = static_cast<CFTypeRef>(frame->shared_image_buffer->iosurface_handle().core_foundation_pointer());
+    return surface ? CFRetain(surface) : nullptr;
 }
 
 CGImageRef WebView::copy_current_frame() const

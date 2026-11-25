@@ -11,6 +11,10 @@
 #include <AK/Time.h>
 #include <Compositor/PaintingSurface.h>
 #include <LibGfx/Bitmap.h>
+#ifdef AK_OS_IOS
+#    include <LibCore/Environment.h>
+#    include <TargetConditionals.h>
+#endif
 #ifdef USE_DIRECTX
 #    include <LibGfx/Direct3DContext.h>
 #endif
@@ -39,7 +43,7 @@ template<>
 constexpr bool AllocatedWithSystemAllocator<skgpu::VulkanExtensions> = true;
 #endif
 
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 #    include <gpu/ganesh/GrBackendSurface.h>
 #    include <gpu/ganesh/mtl/GrMtlBackendContext.h>
 #    include <gpu/ganesh/mtl/GrMtlBackendSurface.h>
@@ -211,7 +215,17 @@ void SkiaBackendContext::initialize_gpu_backend(Optional<GpuDeviceIdentity> cons
 
 RefPtr<SkiaBackendContext> SkiaBackendContext::create_independent_gpu_backend([[maybe_unused]] Optional<GpuDeviceIdentity> const& preferred_device)
 {
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+#    ifdef AK_OS_IOS
+    auto enabled = Core::Environment::get("LADYBIRD_IOS_METAL_PAINTING"sv);
+#        if TARGET_OS_SIMULATOR
+    if (!enabled.has_value() || *enabled != "1")
+        return {};
+#        else
+    if (enabled.has_value() && *enabled == "0")
+        return {};
+#        endif
+#    endif
     auto metal_context = get_metal_context();
     if (!metal_context)
         return {};
@@ -373,7 +387,7 @@ RefPtr<SkiaBackendContext> SkiaBackendContext::create_vulkan_context(VulkanConte
 }
 #endif
 
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 class SkiaMetalBackendContext final : public SkiaBackendContext {
     AK_MAKE_NONCOPYABLE(SkiaMetalBackendContext);
     AK_MAKE_NONMOVABLE(SkiaMetalBackendContext);
@@ -407,8 +421,16 @@ RefPtr<SkiaBackendContext> SkiaBackendContext::create_metal_context(NonnullRefPt
     backend_context.fDevice.retain(metal_context->device());
     backend_context.fQueue.retain(metal_context->queue());
     sk_sp<GrDirectContext> ctx = GrDirectContexts::MakeMetal(backend_context);
+#    ifdef AK_OS_IOS
+    if (!ctx) {
+        dbgln("iOS Metal raster context unavailable");
+        return {};
+    }
+    ctx->setResourceCacheLimit(24 * MiB);
+#    else
     VERIFY(ctx);
     ctx->setResourceCacheLimit(skia_resource_cache_limit);
+#    endif
     return adopt_ref(*new SkiaMetalBackendContext(move(ctx), move(metal_context)));
 }
 #endif

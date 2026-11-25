@@ -16,7 +16,7 @@
 #include <LibIPC/File.h>
 #include <LibIPC/Forward.h>
 
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 #    include <LibCore/MachPort.h>
 #endif
 
@@ -24,7 +24,7 @@ namespace Gfx {
 
 class SharedImageBuffer;
 
-#ifndef AK_OS_MACOS
+#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
 // NOTE: The texture behind the handle is always DXGI_FORMAT_R8G8B8A8_UNORM with premultiplied alpha.
 struct WindowsD3DHandle {
     IntSize size;
@@ -52,7 +52,7 @@ public:
     SharedImage& operator=(SharedImage&&) = default;
     ~SharedImage() = default;
 
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     explicit SharedImage(Core::MachPort&&);
 #else
     explicit SharedImage(ShareableBitmap);
@@ -61,7 +61,7 @@ public:
 #endif
 
 private:
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     Core::MachPort m_port;
 #else
     Variant<ShareableBitmap, LinuxDmaBufHandle, WindowsD3DHandle> m_data;
@@ -80,7 +80,7 @@ private:
 
 namespace IPC {
 
-#ifndef AK_OS_MACOS
+#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
 template<>
 ErrorOr<void> encode(Encoder&, Gfx::WindowsD3DHandle const&);
 

@@ -29,6 +29,7 @@ extern "C" {
 #include <LibGfx/SharedImageBuffer.h>
 #ifdef AK_OS_IOS
 #    include <TargetConditionals.h>
+#    include <LibCore/Environment.h>
 #endif
 #ifdef USE_VULKAN_DMABUF_IMAGES
 #    include <LibGfx/VulkanImage.h>
@@ -67,7 +68,7 @@ struct OpenGLContext::ColorBuffer {
 #ifdef ENABLE_WEBGL_CPU_PAINTING_SURFACE
     RefPtr<Gfx::Bitmap> cpu_bitmap;
 #endif
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     OwnPtr<Gfx::SharedImageBuffer> shared_image_buffer;
 #endif
 #if defined(AK_OS_MACOS) || defined(USE_DIRECTX)
@@ -94,6 +95,9 @@ struct OpenGLContext::Impl {
     EGLint texture_target { 0 };
     bool uses_cpu_painting_surface { false };
     bool can_discard_framebuffer { false };
+#ifdef AK_OS_IOS
+    EGLSync previous_apple_frame { EGL_NO_SYNC };
+#endif
     Optional<bool> supports_copy_texture {};
 
     // A shared drawing buffer is composited straight from GPU memory, so presenting moves the default framebuffer
@@ -140,6 +144,13 @@ void OpenGLContext::free_surface_resources()
 #ifdef ENABLE_WEBGL
     eglMakeCurrent(m_impl->display, EGL_NO_SURFACE, EGL_NO_SURFACE, m_impl->context);
 
+#    ifdef AK_OS_IOS
+    if (m_impl->previous_apple_frame != EGL_NO_SYNC) {
+        glFinish();
+        eglDestroySync(m_impl->display, exchange(m_impl->previous_apple_frame, EGL_NO_SYNC));
+    }
+#    endif
+
     if (m_impl->framebuffer) {
         glDeleteFramebuffers(1, &m_impl->framebuffer);
         m_impl->framebuffer = 0;
@@ -175,7 +186,7 @@ void OpenGLContext::free_color_buffer([[maybe_unused]] ColorBuffer& color_buffer
 #    endif
 
     if (color_buffer.surface != EGL_NO_SURFACE) {
-#    ifdef AK_OS_MACOS
+#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
         eglReleaseTexImage(m_impl->display, color_buffer.surface, EGL_BACK_BUFFER);
 #    endif
         eglDestroySurface(m_impl->display, color_buffer.surface);
@@ -187,7 +198,7 @@ void OpenGLContext::free_color_buffer([[maybe_unused]] ColorBuffer& color_buffer
 #    ifdef ENABLE_WEBGL_CPU_PAINTING_SURFACE
     color_buffer.cpu_bitmap = nullptr;
 #    endif
-#    ifdef AK_OS_MACOS
+#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     color_buffer.shared_image_buffer = nullptr;
 #    endif
 #    if defined(AK_OS_MACOS) || defined(USE_DIRECTX)
@@ -261,7 +272,7 @@ OwnPtr<OpenGLContext> OpenGLContext::create(RefPtr<Gfx::SkiaBackendContext> skia
     bool use_cpu_painting_surface = false;
 #    endif
 
-#    if !defined(AK_OS_MACOS) && !defined(USE_VULKAN_DMABUF_IMAGES) && !defined(USE_DIRECTX)
+#    if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS) && !defined(USE_VULKAN_DMABUF_IMAGES) && !defined(USE_DIRECTX)
     if (!use_cpu_painting_surface)
         return {};
 #    endif
@@ -316,12 +327,15 @@ OwnPtr<OpenGLContext> OpenGLContext::create(RefPtr<Gfx::SkiaBackendContext> skia
     }
 
     EGLint texture_target;
-#    if defined(AK_OS_MACOS)
+#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     if (use_cpu_painting_surface) {
         texture_target = EGL_TEXTURE_2D;
     } else {
-        eglGetConfigAttrib(display, config, EGL_BIND_TO_TEXTURE_TARGET_ANGLE, &texture_target);
-        VERIFY(texture_target == EGL_TEXTURE_RECTANGLE_ANGLE || texture_target == EGL_TEXTURE_2D);
+        if (!eglGetConfigAttrib(display, config, EGL_BIND_TO_TEXTURE_TARGET_ANGLE, &texture_target)
+            || (texture_target != EGL_TEXTURE_RECTANGLE_ANGLE && texture_target != EGL_TEXTURE_2D)) {
+            use_cpu_painting_surface = true;
+            texture_target = EGL_TEXTURE_2D;
+        }
     }
 #    else
     texture_target = EGL_TEXTURE_2D;
@@ -425,12 +439,23 @@ static void with_texture_bound(GLenum target, GLuint texture, Callback callback)
 }
 #endif
 
-#ifdef AK_OS_MACOS
-void OpenGLContext::allocate_iosurface_color_buffer(ColorBuffer& color_buffer, Gfx::IntSize size, Gfx::PaintingSurface::Origin origin)
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+bool OpenGLContext::allocate_iosurface_color_buffer(ColorBuffer& color_buffer, Gfx::IntSize size, Gfx::PaintingSurface::Origin origin)
 {
-    color_buffer.shared_image_buffer = make<Gfx::SharedImageBuffer>(Gfx::SharedImageBuffer::create(size));
+    if (!m_skia_backend_context || !m_skia_backend_context->can_hold_texture_of_size(size))
+        return false;
+    auto buffer = Gfx::SharedImageBuffer::try_create(size);
+    if (buffer.is_error())
+        return false;
+    color_buffer.shared_image_buffer = make<Gfx::SharedImageBuffer>(buffer.release_value());
     color_buffer.painting_surface = Gfx::PaintingSurface::create_from_shared_image_buffer(*color_buffer.shared_image_buffer, *m_skia_backend_context, origin);
+    if (!color_buffer.painting_surface) {
+        free_color_buffer(color_buffer);
+        return false;
+    }
+#    ifdef AK_OS_MACOS
     color_buffer.presentable_surface = PresentableSurface::create(*color_buffer.painting_surface, origin, make<CoreAnimationSurface>(*color_buffer.shared_image_buffer));
+#    endif
 
     EGLint const surface_attributes[] = {
         EGL_WIDTH,
@@ -454,11 +479,20 @@ void OpenGLContext::allocate_iosurface_color_buffer(ColorBuffer& color_buffer, G
 
     eglMakeCurrent(m_impl->display, EGL_NO_SURFACE, EGL_NO_SURFACE, m_impl->context);
 
+    if (color_buffer.surface == EGL_NO_SURFACE) {
+        free_color_buffer(color_buffer);
+        return false;
+    }
     glGenTextures(1, &color_buffer.texture);
+    bool bound = false;
     with_texture_bound(color_buffer_texture_target(), color_buffer.texture, [&] {
-        auto result = eglBindTexImage(m_impl->display, color_buffer.surface, EGL_BACK_BUFFER);
-        VERIFY(result == EGL_TRUE);
+        bound = eglBindTexImage(m_impl->display, color_buffer.surface, EGL_BACK_BUFFER) == EGL_TRUE;
     });
+    if (!bound) {
+        free_color_buffer(color_buffer);
+        return false;
+    }
+    return true;
 }
 #endif
 
@@ -732,6 +766,7 @@ void OpenGLContext::allocate_painting_surface_if_needed()
     // modifier, or a failed import), so the context falls back to a CPU painting surface.
     if (!m_impl->uses_cpu_painting_surface && !allocate_color_buffer(color_buffer)) {
         m_impl->uses_cpu_painting_surface = true;
+        m_impl->texture_target = EGL_TEXTURE_2D;
         free_surface_resources();
     }
     if (m_impl->uses_cpu_painting_surface)
@@ -798,8 +833,36 @@ void OpenGLContext::flush_drawing_buffer([[maybe_unused]] bool discard_depth_ste
 #    endif
 
     // Shared surfaces need synchronization with the compositor that reads them.
-#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+#    if defined(AK_OS_MACOS)
     eglWaitUntilWorkScheduledANGLE(m_impl->display);
+#    elif defined(AK_OS_IOS)
+    static bool const pipelined = [] {
+        auto enabled = Core::Environment::get("LADYBIRD_IOS_PIPELINED_WEBGL"sv);
+#        if TARGET_OS_SIMULATOR
+        return enabled.has_value() && *enabled == "1";
+#        else
+        return !enabled.has_value() || *enabled != "0";
+#        endif
+    }();
+    if (pipelined) {
+        // Let the next WebGL rendering overlap retained compositor work, but
+        // don't let an unbounded producer queue get ahead of the display.
+        if (m_impl->previous_apple_frame != EGL_NO_SYNC) {
+            auto previous_frame = exchange(m_impl->previous_apple_frame, EGL_NO_SYNC);
+            auto result = eglClientWaitSync(m_impl->display, previous_frame, 0, EGL_FOREVER);
+            eglDestroySync(m_impl->display, previous_frame);
+            if (result != EGL_CONDITION_SATISFIED) {
+                glFinish();
+                return;
+            }
+        }
+        m_impl->previous_apple_frame = eglCreateSync(m_impl->display, EGL_SYNC_FENCE, nullptr);
+        if (m_impl->previous_apple_frame != EGL_NO_SYNC) {
+            eglWaitUntilWorkScheduledANGLE(m_impl->display);
+            return;
+        }
+    }
+    glFinish();
 #    else
     // FIXME: Export a fence and have Skia wait for it before reading the shared surface.
     glFinish();
@@ -873,9 +936,8 @@ bool OpenGLContext::allocate_color_buffer(ColorBuffer& color_buffer)
 
 bool OpenGLContext::allocate_shared_color_buffer([[maybe_unused]] ColorBuffer& color_buffer, [[maybe_unused]] Gfx::IntSize size, [[maybe_unused]] Gfx::PaintingSurface::Origin origin)
 {
-#    if defined(AK_OS_MACOS)
-    allocate_iosurface_color_buffer(color_buffer, size, origin);
-    return true;
+#    if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+    return allocate_iosurface_color_buffer(color_buffer, size, origin);
 #    elif defined(USE_VULKAN_DMABUF_IMAGES)
     return allocate_vkimage_color_buffer(color_buffer, size, origin);
 #    elif defined(USE_DIRECTX)

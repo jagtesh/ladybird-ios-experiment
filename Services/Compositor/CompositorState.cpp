@@ -1546,7 +1546,7 @@ void CompositorState::gpu_work_finished(u64 token)
 
 void CompositorState::hand_off_once_gpu_work_is_scheduled([[maybe_unused]] u64 token)
 {
-#if defined(AK_OS_MACOS) || (defined(AK_OS_WINDOWS) && defined(USE_DIRECTX))
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS) || (defined(AK_OS_WINDOWS) && defined(USE_DIRECTX))
     auto& event_loop = Core::EventLoop::current();
     auto deliver = [self = NonnullRefPtr { *this }, &event_loop, token] {
         event_loop.deferred_invoke([self, token] {
@@ -1554,7 +1554,7 @@ void CompositorState::hand_off_once_gpu_work_is_scheduled([[maybe_unused]] u64 t
         });
     };
 #endif
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     // The window server's reads of an IOSurface wait for GPU work that is already scheduled to write it.
     m_skia_backend_context->metal_context().when_committed_work_is_scheduled(move(deliver));
 #elif defined(AK_OS_WINDOWS) && defined(USE_DIRECTX)

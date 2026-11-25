@@ -17,7 +17,7 @@
 
 namespace Gfx {
 
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
 SharedImage::SharedImage(Core::MachPort&& port)
     : m_port(move(port))
 {
@@ -79,7 +79,7 @@ WindowsD3DHandle duplicate_windows_d3d_handle(D3DSharedTexture const& texture)
 
 namespace IPC {
 
-#ifndef AK_OS_MACOS
+#if !defined(AK_OS_MACOS) && !defined(AK_OS_IOS)
 enum class SharedImageBackingType : u8 {
     ShareableBitmap,
     LinuxDmaBuf,
@@ -107,7 +107,7 @@ ErrorOr<Gfx::WindowsD3DHandle> decode(Decoder& decoder)
 template<>
 ErrorOr<void> encode(Encoder& encoder, Gfx::SharedImage const& shared_image)
 {
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     TRY(encoder.append_attachment(Attachment::from_mach_port(TRY(shared_image.m_port.copy_send_right()), Core::MachPort::MessageRight::MoveSend)));
 #else
     return shared_image.m_data.visit(
@@ -133,7 +133,7 @@ ErrorOr<void> encode(Encoder& encoder, Gfx::SharedImage const& shared_image)
 template<>
 ErrorOr<Gfx::SharedImage> decode(Decoder& decoder)
 {
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
     auto attachment = decoder.attachments().dequeue();
     VERIFY(attachment.message_right() == Core::MachPort::MessageRight::MoveSend);
     return Gfx::SharedImage { attachment.release_mach_port() };

@@ -167,7 +167,9 @@ ErrorOr<NonnullRefPtr<PresentableSurface>> CoreAnimationWindowServer::try_create
 {
     auto shared_image_buffer = make<Gfx::SharedImageBuffer>(TRY(Gfx::SharedImageBuffer::try_create(size)));
     auto painting_surface = Gfx::PaintingSurface::create_from_shared_image_buffer(*shared_image_buffer, skia_backend_context);
-    return PresentableSurface::create(move(painting_surface), Gfx::PaintingSurface::Origin::TopLeft, make<CoreAnimationSurface>(move(shared_image_buffer)));
+    if (!painting_surface)
+        return Error::from_string_literal("Unable to use the IOSurface as a Metal render target");
+    return PresentableSurface::create(painting_surface.release_nonnull(), Gfx::PaintingSurface::Origin::TopLeft, make<CoreAnimationSurface>(move(shared_image_buffer)));
 }
 
 ErrorOr<NonnullRefPtr<PresentableSurface>> CoreAnimationWindowServer::try_create_presentable_surface(Gfx::IntSize size, RefPtr<Gfx::SkiaBackendContext> const& skia_backend_context)

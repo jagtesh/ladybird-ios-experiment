@@ -92,8 +92,8 @@ private:
     u32 color_buffer_texture_target() const;
     bool supports_copy_texture();
     bool is_webgl2_or_has_enabled_extension(StringView) const;
-#if defined(AK_OS_MACOS)
-    void allocate_iosurface_color_buffer(ColorBuffer&, Gfx::IntSize, Gfx::PaintingSurface::Origin);
+#if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+    bool allocate_iosurface_color_buffer(ColorBuffer&, Gfx::IntSize, Gfx::PaintingSurface::Origin);
 #endif
 #if defined(USE_VULKAN_DMABUF_IMAGES)
     bool allocate_vkimage_color_buffer(ColorBuffer&, Gfx::IntSize, Gfx::PaintingSurface::Origin);

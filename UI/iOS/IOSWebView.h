@@ -26,6 +26,8 @@ public:
     void delete_backward();
 
     CGImageRef copy_current_frame() const CF_RETURNS_RETAINED;
+    CFTypeRef copy_current_surface() const CF_RETURNS_RETAINED;
+    static bool presents_iosurface_directly();
 
     Function<void()> on_frame_available;
 

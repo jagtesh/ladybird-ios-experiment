@@ -68,6 +68,7 @@ static void interaction_diagnostic_log(char const* format, ...)
     NSUInteger _lastSubmittedCount;
     CFTimeInterval _lastReportTime;
     BOOL _frameStatsEnabled;
+    BOOL _useDirectSurface;
 }
 
 - (instancetype)initWithWebView:(Ladybird::IOS::WebView*)webView
@@ -75,6 +76,9 @@ static void interaction_diagnostic_log(char const* format, ...)
     if ((self = [super initWithFrame:CGRectZero])) {
         _webView = webView;
         _frameStatsEnabled = [NSProcessInfo.processInfo.environment[@"LADYBIRD_IOS_FRAME_STATS"] isEqualToString:@"1"];
+        _useDirectSurface = Ladybird::IOS::WebView::presents_iosurface_directly();
+        if (_useDirectSurface)
+            self.layer.actions = @{ @"contents": NSNull.null };
         self.backgroundColor = UIColor.whiteColor;
         self.opaque = YES;
         self.layer.contentsGravity = kCAGravityResize;
@@ -90,9 +94,11 @@ static void interaction_diagnostic_log(char const* format, ...)
         // Present at the screen cadence. drawRect: would copy every Retina
         // frame into a second UIView backing store before Core Animation could
         // display it, which dominates scrolling time on older devices.
-        _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayTick:)];
-        _displayLink.paused = YES;
-        [_displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+        if (!_useDirectSurface) {
+            _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayTick:)];
+            _displayLink.paused = YES;
+            [_displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+        }
     }
     return self;
 }
@@ -159,6 +165,17 @@ static void interaction_diagnostic_log(char const* format, ...)
     // frame on the presentation thread outside the interaction test.
     if (_acceptedFrameCount == 1 || interaction_test_enabled())
         interaction_diagnostic_log("frame accepted count=%lu", static_cast<unsigned long>(_acceptedFrameCount));
+    if (_useDirectSurface) {
+        // The compositor already paces delivery to the display. Let Core
+        // Animation consume the surface directly rather than decoding a
+        // CGImage or waiting through a second display-link tick.
+        if (auto surface = _webView->copy_current_surface()) {
+            self.layer.contents = (__bridge id)surface;
+            CFRelease(surface);
+            ++_submittedFrameCount;
+        }
+        return;
+    }
     _framePending = YES;
     _displayLink.paused = NO;
 }
