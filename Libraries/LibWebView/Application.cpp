@@ -345,6 +345,11 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     Optional<StringView> profile_output;
     Optional<StringView> webdriver_browser_endpoint;
     Optional<StringView> user_agent_preset;
+#if defined(AK_OS_IOS)
+    // A desktop Chromium product token paired with an iPhone platform makes
+    // Google serve an apps launcher without its panel configuration.
+    user_agent_preset = "Safari iOS Mobile"sv;
+#endif
     Optional<StringView> dns_server_address;
     Optional<StringView> default_time_zone;
     Optional<StringView> proxy_autoconfig_url;
