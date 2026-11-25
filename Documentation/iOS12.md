@@ -39,6 +39,24 @@ guest result JSON, build log, XCTest result bundle and available failure
 diagnostics. Open `Interaction.xcresult` with Xcode to inspect the test.
 The runner keeps incremental CMake, transfer and XCTest build caches.
 
+### VM display and side-by-side simulator windows
+
+Run `Meta/iOS/vm_display.sh fit` on the host for a custom VM window using
+half the desktop width and its available height. The setting takes effect at
+the next full stop and start of the VM. `--help` lists three fixed portrait
+sizes. To select the guest's 2× mode, run the first command below. To fit two
+existing portrait simulators side by side, open Simulator once at that desktop
+size, quit it, and run the remaining commands from the checkout on the host.
+Replace the two IDs with those reported by the guest. Then reopen the devices
+in Simulator. The layout scales both device views and hides their bezels.
+
+```sh
+guest="admin@$(tart ip ladybird-monterey)"
+ssh "$guest" 'xcrun swift -' < Meta/iOS/vm_hidpi.swift
+ssh "$guest" 'xcrun simctl list devices available'
+ssh "$guest" 'xcrun swift - LEFT_UDID RIGHT_UDID' < Meta/iOS/vm_simulator_layout.swift
+```
+
 ### Local interaction regression
 
 With the device build configured and an iPad simulator installed, run
