@@ -135,8 +135,12 @@ GC::Ref<CredentialManagement::CredentialsContainer> Navigator::credentials()
 // https://w3c.github.io/pointerevents/#dom-navigator-maxtouchpoints
 WebIDL::Long Navigator::max_touch_points()
 {
-    // FIXME: Implement this for touch-capable devices.
+#if defined(AK_OS_IOS)
+    // The UIKit frontend currently forwards a single primary contact.
+    return 1;
+#else
     return 0;
+#endif
 }
 
 GC::Ref<ServiceWorker::ServiceWorkerContainer> Navigator::service_worker()
