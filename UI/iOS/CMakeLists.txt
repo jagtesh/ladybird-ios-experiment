@@ -1,3 +1,11 @@
+string(TOLOWER "${CMAKE_OSX_SYSROOT}" ios_sysroot)
+if (ios_sysroot MATCHES "iphonesimulator")
+    set(ios_platform iphonesimulator)
+else()
+    set(ios_platform iphoneos)
+    set(ios_required_capabilities "<key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>")
+endif()
+
 configure_file(Info.plist.in "${CMAKE_CURRENT_BINARY_DIR}/Info.plist" @ONLY)
 
 add_executable(ladybird MACOSX_BUNDLE
@@ -55,7 +63,7 @@ execute_process(
 )
 get_filename_component(LADYBIRD_SWIFT_TOOL_BIN_DIR "${LADYBIRD_SWIFT_STDLIB_TOOL}" DIRECTORY)
 get_filename_component(LADYBIRD_SWIFT_TOOL_USR_DIR "${LADYBIRD_SWIFT_TOOL_BIN_DIR}" DIRECTORY)
-set(LADYBIRD_SWIFT_5_IOS_LIBRARIES "${LADYBIRD_SWIFT_TOOL_USR_DIR}/lib/swift-5.0/iphoneos")
+set(LADYBIRD_SWIFT_5_IOS_LIBRARIES "${LADYBIRD_SWIFT_TOOL_USR_DIR}/lib/swift-5.0/${ios_platform}")
 if (NOT EXISTS "${LADYBIRD_SWIFT_5_IOS_LIBRARIES}/libswiftCoreMedia.dylib")
     message(FATAL_ERROR "Xcode does not contain the Swift 5 iOS compatibility runtime")
 endif()
@@ -66,7 +74,7 @@ add_custom_command(TARGET ladybird POST_BUILD
     COMMAND "${LADYBIRD_SWIFT_STDLIB_TOOL}"
         --copy
         --scan-folder "$<TARGET_BUNDLE_DIR:ladybird>"
-        --platform iphoneos
+        --platform "${ios_platform}"
         --source-libraries "${LADYBIRD_SWIFT_5_IOS_LIBRARIES}"
         --destination "$<TARGET_BUNDLE_DIR:ladybird>/Frameworks"
     VERBATIM

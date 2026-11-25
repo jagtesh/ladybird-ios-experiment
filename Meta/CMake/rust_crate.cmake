@@ -38,7 +38,7 @@ if (IOS)
     if (NOT rust_target_result EQUAL 0 OR NOT IS_DIRECTORY "${rust_target_libdir}")
         message(FATAL_ERROR
             "Rust standard libraries for ${RUST_TARGET_TRIPLE} are not installed. "
-            "Install the pinned Rust toolchain's aarch64-apple-ios target before configuring Ladybird.")
+            "Install the pinned Rust toolchain's ${RUST_TARGET_TRIPLE} target before configuring Ladybird.")
     endif()
 endif()
 
@@ -411,9 +411,16 @@ function(_rust_crate_common_setup)
     set(cargo_rustflags "${RUSTC_TARGET_FLAGS}")
     if (IOS AND CMAKE_OSX_SYSROOT)
         string(APPEND cargo_rustflags " -Clink-arg=-isysroot -Clink-arg=${CMAKE_OSX_SYSROOT}")
+        string(TOLOWER "${CMAKE_OSX_SYSROOT}" ios_sysroot)
+        if (ios_sysroot MATCHES "iphonesimulator")
+            set(min_version_flag -mios-simulator-version-min)
+        else()
+            set(min_version_flag -miphoneos-version-min)
+        endif()
         list(APPEND cargo_env
-            "CFLAGS_${target_underscore}=-isysroot ${CMAKE_OSX_SYSROOT} -miphoneos-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}"
-            "CXXFLAGS_${target_underscore}=-isysroot ${CMAKE_OSX_SYSROOT} -miphoneos-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}"
+            "IPHONEOS_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}"
+            "CFLAGS_${target_underscore}=-isysroot ${CMAKE_OSX_SYSROOT} ${min_version_flag}=${CMAKE_OSX_DEPLOYMENT_TARGET}"
+            "CXXFLAGS_${target_underscore}=-isysroot ${CMAKE_OSX_SYSROOT} ${min_version_flag}=${CMAKE_OSX_DEPLOYMENT_TARGET}"
         )
     endif()
     list(APPEND cargo_env "CARGO_TARGET_${target_upper}_RUSTFLAGS=${cargo_rustflags}")
