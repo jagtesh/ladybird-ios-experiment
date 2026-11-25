@@ -310,6 +310,8 @@ static UIImage* toolbar_image(ToolbarIcon icon)
     UIButton* _reloadButton;
     UIImage* _reloadImage;
     UIImage* _stopImage;
+    UIView* _browserMenu;
+    UIButton* _menuButton;
 }
 
 - (UIButton*)toolbarButton:(ToolbarIcon)icon label:(NSString*)label action:(SEL)action
@@ -370,9 +372,9 @@ static UIImage* toolbar_image(ToolbarIcon icon)
     _locationField.delegate = self;
     [toolbar addArrangedSubview:_locationField];
 
-    auto* menu = [self toolbarButton:ToolbarIcon::LadybirdMenu label:@"Ladybird menu" action:@selector(showBrowserMenu:)];
+    _menuButton = [self toolbarButton:ToolbarIcon::LadybirdMenu label:@"Ladybird menu" action:@selector(showBrowserMenu:)];
     [toolbar setCustomSpacing:6 afterView:_locationField];
-    [toolbar addArrangedSubview:menu];
+    [toolbar addArrangedSubview:_menuButton];
 
     [_locationField setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
     [_locationField setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
@@ -579,26 +581,112 @@ static UIImage* toolbar_image(ToolbarIcon icon)
     field.backgroundColor = [UIColor colorWithWhite:0.92 alpha:1];
 }
 
+- (UIButton*)menuItem:(NSString*)title action:(SEL)action
+{
+    auto* item = [UIButton buttonWithType:UIButtonTypeSystem];
+    [item setTitle:title forState:UIControlStateNormal];
+    item.tintColor = chrome_color(0x1d1d1f);
+    item.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
+    item.titleLabel.font = [UIFont systemFontOfSize:15];
+    [item addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    [item.heightAnchor constraintEqualToConstant:44].active = YES;
+    return item;
+}
+
 - (void)showBrowserMenu:(UIButton*)sender
 {
-    auto* menu = [UIAlertController alertControllerWithTitle:nil message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    [menu addAction:[UIAlertAction actionWithTitle:@"Open Start Page" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
-        self->_locationField.text = @"about:newtab";
-        [self loadLocation];
-    }]];
-    [menu addAction:[UIAlertAction actionWithTitle:@"Zoom In" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
-        self->_webView->zoom_in();
-    }]];
-    [menu addAction:[UIAlertAction actionWithTitle:@"Actual Size" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
-        self->_webView->reset_zoom();
-    }]];
-    [menu addAction:[UIAlertAction actionWithTitle:@"Zoom Out" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
-        self->_webView->zoom_out();
-    }]];
-    [menu addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    menu.popoverPresentationController.sourceView = sender;
-    menu.popoverPresentationController.sourceRect = sender.bounds;
-    [self presentViewController:menu animated:YES completion:nil];
+    [self.view endEditing:YES];
+    if (_browserMenu)
+        return;
+    _browserMenu = [[UIView alloc] init];
+    _browserMenu.translatesAutoresizingMaskIntoConstraints = NO;
+    _browserMenu.accessibilityViewIsModal = YES;
+    [self.view addSubview:_browserMenu];
+
+    auto* dismiss = [UIButton buttonWithType:UIButtonTypeCustom];
+    dismiss.translatesAutoresizingMaskIntoConstraints = NO;
+    dismiss.accessibilityLabel = @"Dismiss menu";
+    [dismiss addTarget:self action:@selector(closeBrowserMenu) forControlEvents:UIControlEventTouchUpInside];
+    [_browserMenu addSubview:dismiss];
+
+    auto* panel = [[UIView alloc] init];
+    panel.translatesAutoresizingMaskIntoConstraints = NO;
+    panel.backgroundColor = UIColor.whiteColor;
+    panel.layer.cornerRadius = 8;
+    panel.layer.borderWidth = 1.0 / UIScreen.mainScreen.scale;
+    panel.layer.borderColor = chrome_color(0xbcbcc2).CGColor;
+    panel.layer.shadowColor = UIColor.blackColor.CGColor;
+    panel.layer.shadowOpacity = 0.16;
+    panel.layer.shadowRadius = 6;
+    panel.layer.shadowOffset = CGSizeMake(0, 3);
+    [_browserMenu addSubview:panel];
+
+    auto* start = [self menuItem:@"Open Start Page" action:@selector(openStartPage)];
+    auto* items = [[UIStackView alloc] initWithArrangedSubviews:@[
+        start, [self menuItem:@"Zoom In" action:@selector(zoomIn)],
+        [self menuItem:@"Actual Size" action:@selector(resetZoom)], [self menuItem:@"Zoom Out" action:@selector(zoomOut)]
+    ]];
+    items.translatesAutoresizingMaskIntoConstraints = NO;
+    items.axis = UILayoutConstraintAxisVertical;
+    [panel addSubview:items];
+    [NSLayoutConstraint activateConstraints:@[
+        [_browserMenu.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [_browserMenu.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [_browserMenu.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_browserMenu.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [dismiss.topAnchor constraintEqualToAnchor:_browserMenu.topAnchor],
+        [dismiss.bottomAnchor constraintEqualToAnchor:_browserMenu.bottomAnchor],
+        [dismiss.leadingAnchor constraintEqualToAnchor:_browserMenu.leadingAnchor],
+        [dismiss.trailingAnchor constraintEqualToAnchor:_browserMenu.trailingAnchor],
+        [panel.trailingAnchor constraintEqualToAnchor:sender.trailingAnchor],
+        [panel.topAnchor constraintEqualToAnchor:sender.bottomAnchor constant:2],
+        [panel.widthAnchor constraintEqualToConstant:200],
+        [items.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:12],
+        [items.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-12],
+        [items.topAnchor constraintEqualToAnchor:panel.topAnchor constant:4],
+        [items.bottomAnchor constraintEqualToAnchor:panel.bottomAnchor constant:-4],
+    ]];
+    UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, start);
+}
+
+- (void)closeBrowserMenu
+{
+    [_browserMenu removeFromSuperview];
+    _browserMenu = nil;
+    UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, _menuButton);
+}
+
+- (BOOL)accessibilityPerformEscape
+{
+    if (!_browserMenu)
+        return [super accessibilityPerformEscape];
+    [self closeBrowserMenu];
+    return YES;
+}
+
+- (void)openStartPage
+{
+    [self closeBrowserMenu];
+    _locationField.text = @"about:newtab";
+    [self loadLocation];
+}
+
+- (void)zoomIn
+{
+    [self closeBrowserMenu];
+    _webView->zoom_in();
+}
+
+- (void)resetZoom
+{
+    [self closeBrowserMenu];
+    _webView->reset_zoom();
+}
+
+- (void)zoomOut
+{
+    [self closeBrowserMenu];
+    _webView->zoom_out();
 }
 
 @end
