@@ -10,6 +10,26 @@ replace the requested output package.
 
 ## Host prerequisites
 
+### Local interaction regression
+
+With the device build configured and an iPad simulator installed, run
+`Meta/iOS/test_interaction.sh SIMULATOR_UDID` from the checkout. Use
+`xcrun simctl list devices available` to find the simulator. Pass `--runs 5` to
+measure repeated runs. The launcher uses stock CoreSimulator with SIP enabled.
+
+The runner builds the app and helpers, fingerprints the source bundle, reuses
+the matching simulator installation, and drives the interaction fixture with
+XCUITest. Each run writes timing, build provenance, XCTest results and available
+engine traces under `Build/ios-release/interaction-results/`. The first
+assertion inspects module initialization before the first tap. Subsequent
+assertions use native coordinates and keyboard input.
+
+For an eventual device comparison, preserve the original device bundle used
+as the conversion input and its provenance with the results. Compare the same
+fixture bytes, build revision and control sequence. Record the iPad model and
+OS version alongside the simulator result. The A7 runtime, physical keyboard
+interaction, memory pressure and graphics backend need their own device results.
+
 The build and package host needs:
 
 - Xcode's current iPhoneOS SDK, with the deployment target fixed at iOS 12.0;
