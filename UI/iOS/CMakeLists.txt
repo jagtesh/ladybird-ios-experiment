@@ -1,8 +1,10 @@
 string(TOLOWER "${CMAKE_OSX_SYSROOT}" ios_sysroot)
 if (ios_sysroot MATCHES "iphonesimulator")
     set(ios_platform iphonesimulator)
+    set(ios_bundle_platform iPhoneSimulator)
 else()
     set(ios_platform iphoneos)
+    set(ios_bundle_platform iPhoneOS)
     set(ios_required_capabilities "<key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>")
 endif()
 

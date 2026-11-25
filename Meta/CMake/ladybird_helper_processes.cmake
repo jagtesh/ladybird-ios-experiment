@@ -33,6 +33,14 @@ endfunction()
 # must not be able to attach.
 function(ladybird_sign_helper_process target)
     if (IOS)
+        # CoreSimulator installs nested .apps as executable bundles when each
+        # helper has an identity. Keep these stable across incremental builds.
+        string(TOLOWER "${target}" helper_id)
+        set_target_properties(${target} PROPERTIES
+            MACOSX_BUNDLE_GUI_IDENTIFIER "org.ladybird.Ladybird.helper.${helper_id}"
+            MACOSX_BUNDLE_BUNDLE_NAME "${target}"
+            MACOSX_BUNDLE_BUNDLE_VERSION "${LADYBIRD_BROWSER_VERSION}"
+            MACOSX_BUNDLE_SHORT_VERSION_STRING "${LADYBIRD_BROWSER_VERSION}")
         # iOS helpers are nested one bundle below Ladybird.app/Frameworks.
         # iOS 12.2 and later provide Swift through the dyld shared cache. Search
         # that first, then fall back to our embedded Swift 5 runtime for 12.0
