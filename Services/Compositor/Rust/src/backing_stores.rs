@@ -253,11 +253,11 @@ impl BackingStore {
 const MAXIMUM_BACKING_STORE_COUNT: usize = if cfg!(target_os = "ios") { 4 } else { 8 };
 const RESIZE_PADDING: i32 = 256;
 
-// A store shown on screen is let go of when the next one is shown, but on Apple platforms the window server is handed the surface
-// itself, and keeps reading it until it has composited the replacement. A third store lets the compositor keep
-// rendering through that window instead of waiting for it.
+// macOS proactively keeps a third store so the window server can still read
+// the previous surface while rasterizing the next one. iOS starts with two
+// and adds more on demand, so an idle page doesn't keep an extra Retina store.
 fn backing_store_count_for(publication: StorePublication) -> usize {
-    if cfg!(any(target_os = "macos", target_os = "ios")) && publication != StorePublication::Unpublished {
+    if cfg!(target_os = "macos") && publication != StorePublication::Unpublished {
         return 3;
     }
     2
