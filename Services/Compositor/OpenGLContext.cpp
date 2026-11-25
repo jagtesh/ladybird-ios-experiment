@@ -27,6 +27,9 @@ extern "C" {
 #include <Compositor/PaintingSurface.h>
 #include <LibGfx/Bitmap.h>
 #include <LibGfx/SharedImageBuffer.h>
+#ifdef AK_OS_IOS
+#    include <TargetConditionals.h>
+#endif
 #ifdef USE_VULKAN_DMABUF_IMAGES
 #    include <LibGfx/VulkanImage.h>
 #endif
@@ -194,10 +197,10 @@ void OpenGLContext::free_color_buffer([[maybe_unused]] ColorBuffer& color_buffer
 }
 
 #ifdef ENABLE_WEBGL
-static EGLConfig get_egl_config(EGLDisplay display)
+static EGLConfig get_egl_config(EGLDisplay display, EGLint surface_types)
 {
     EGLint const config_attribs[] = {
-        EGL_SURFACE_TYPE, EGL_PBUFFER_BIT,
+        EGL_SURFACE_TYPE, surface_types,
         EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
         EGL_RED_SIZE, 8,
         EGL_GREEN_SIZE, 8,
@@ -208,13 +211,11 @@ static EGLConfig get_egl_config(EGLDisplay display)
         EGL_NONE
     };
 
-    EGLint number_of_configs;
-    eglChooseConfig(display, config_attribs, NULL, 0, &number_of_configs);
-
-    Vector<EGLConfig> configs;
-    configs.resize(number_of_configs);
-    eglChooseConfig(display, config_attribs, configs.data(), number_of_configs, &number_of_configs);
-    return number_of_configs > 0 ? configs[0] : EGL_NO_CONFIG_KHR;
+    EGLint count = 0;
+    EGLConfig config {};
+    if (!eglChooseConfig(display, config_attribs, &config, 1, &count) || count == 0)
+        return EGL_NO_CONFIG_KHR;
+    return config;
 }
 
 static bool extension_list_contains(GLenum list, StringView extension)
@@ -289,19 +290,26 @@ OwnPtr<OpenGLContext> OpenGLContext::create(RefPtr<Gfx::SkiaBackendContext> skia
 #    endif
     display_attributes.append(EGL_NONE);
 
-    auto display = eglGetPlatformDisplay(EGL_PLATFORM_ANGLE_ANGLE, reinterpret_cast<void*>(EGL_DEFAULT_DISPLAY), display_attributes.data());
+    auto initialize_display = [&] {
+        auto display = eglGetPlatformDisplay(EGL_PLATFORM_ANGLE_ANGLE, reinterpret_cast<void*>(EGL_DEFAULT_DISPLAY), display_attributes.data());
+        return display != EGL_NO_DISPLAY && eglInitialize(display, nullptr, nullptr) ? display : EGL_NO_DISPLAY;
+    };
+    EGLint surface_types = EGL_PBUFFER_BIT;
+    auto display = initialize_display();
+#    if defined(AK_OS_IOS) && TARGET_OS_SIMULATOR && defined(__x86_64__)
+    // The iOS 12 Intel simulator exposes software OpenGL ES even when it has no Metal device.
     if (display == EGL_NO_DISPLAY) {
-        dbgln("Failed to get EGL display");
+        display_attributes[1] = EGL_PLATFORM_ANGLE_TYPE_OPENGLES_ANGLE;
+        display = initialize_display();
+        surface_types = 0; // The EAGL backend draws into FBOs with a surfaceless EGL context.
+    }
+#    endif
+    if (display == EGL_NO_DISPLAY) {
+        dbgln("Failed to initialize EGL display (error {:#x})", eglGetError());
         return {};
     }
 
-    EGLint major, minor;
-    if (!eglInitialize(display, &major, &minor)) {
-        dbgln("Failed to initialize EGL");
-        return {};
-    }
-
-    auto* config = get_egl_config(display);
+    auto* config = get_egl_config(display, surface_types);
     if (config == EGL_NO_CONFIG_KHR) {
         dbgln("Failed to find EGLConfig");
         return {};
