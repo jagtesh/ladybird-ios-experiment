@@ -1,0 +1,65 @@
+--- a/src/libANGLE/renderer/metal/gen_mtl_format_table.py
++++ b/src/libANGLE/renderer/metal/gen_mtl_format_table.py
+@@ -347,11 +347,12 @@
+ 
+ # Generate format conversion switch case (ES 3.0 case)
+ def gen_image_map_switch_es3_case(angle_format, actual_angle_format_info, angle_to_gl,
+-                                  angle_to_mtl_map, mac_fallbacks):
++                                  angle_to_mtl_map, fallbacks,
++                                  fallback_condition="display->supportsAppleGPUFamily(1)"):
+     gl_format = angle_to_gl[angle_format]
+ 
+     def gen_format_assign_code(actual_angle_format, angle_to_mtl_map):
+-        actual_angle_format_fallback = mac_fallbacks[actual_angle_format]
++        actual_angle_format_fallback = fallbacks[actual_angle_format]
+         return image_format_assign_template2.format(
+             actual_angle_format=actual_angle_format,
+             mtl_format=angle_to_mtl_map[actual_angle_format],
+@@ -363,7 +364,7 @@
+             init_function_fallback=wrap_init_function(
+                 angle_format_utils.get_internal_format_initializer(gl_format,
+                                                                    actual_angle_format_fallback)),
+-            fallback_condition="display->supportsAppleGPUFamily(1)")
++            fallback_condition=fallback_condition)
+ 
+     return gen_image_map_switch_case(angle_format, actual_angle_format_info, angle_to_mtl_map,
+                                      gen_format_assign_code)
+@@ -497,8 +498,15 @@
+     # iOS specific
+     switch_data += "#elif TARGET_OS_IPHONE && !TARGET_OS_MACCATALYST\n"
+     for angle_format in sorted(ios_specific_map.keys()):
+-        switch_data += gen_image_map_switch_simple_case(angle_format, angle_format, angle_to_gl,
+-                                                        ios_specific_map)
++        if angle_format == "D16_UNORM":
++            # Depth16Unorm was introduced in iOS 13. Preserve the intended
++            # GLES format but use the simulator's Depth32Float fallback.
++            switch_data += gen_image_map_switch_es3_case(
++                angle_format, angle_format, angle_to_gl, ios_angle_to_mtl,
++                {"D16_UNORM": "D32_FLOAT"}, "@available(iOS 13.0, *)")
++        else:
++            switch_data += gen_image_map_switch_simple_case(angle_format, angle_format, angle_to_gl,
++                                                            ios_specific_map)
+     for angle_format in sorted(ios_override.keys()):
+         switch_data += gen_image_map_switch_simple_case(angle_format, ios_override[angle_format],
+                                                         angle_to_gl, ios_angle_to_mtl)
+--- a/src/libANGLE/renderer/metal/mtl_format_table_autogen.mm
++++ b/src/libANGLE/renderer/metal/mtl_format_table_autogen.mm
+@@ -1714,8 +1714,16 @@
+ 
+         case angle::FormatID::D16_UNORM:
+ 
+-            this->metalFormat    = MTLPixelFormatDepth16Unorm;
+-            this->actualFormatId = angle::FormatID::D16_UNORM;
++            if (@available(iOS 13.0, *))
++            {
++                this->metalFormat    = MTLPixelFormatDepth16Unorm;
++                this->actualFormatId = angle::FormatID::D16_UNORM;
++            }
++            else
++            {
++                this->metalFormat    = MTLPixelFormatDepth32Float;
++                this->actualFormatId = angle::FormatID::D32_FLOAT;
++            }
+             break;
+ 
+         case angle::FormatID::EAC_R11G11_SNORM_BLOCK:
