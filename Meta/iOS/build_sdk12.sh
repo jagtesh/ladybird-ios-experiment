@@ -30,4 +30,8 @@ cmake -S . -B "$out/browser" -G Ninja \
     -DCMAKE_CXX_FLAGS="-isystem \"$LADYBIRD_IOS_CXX_HEADERS\"" \
     -DCMAKE_OBJCXX_FLAGS="-isystem \"$LADYBIRD_IOS_CXX_HEADERS\"" \
     -DRUST_TARGET_TRIPLE=aarch64-apple-ios
+# Stage helpers before the app's swift-stdlib-tool scans the bundle.
+cmake --build "$out/browser" --target AudioServer Compositor Hub ImageDecoder \
+    MediaServer RequestServer SystemProbe VideoDecoderServer WebContent WebRTCClient
 cmake --build "$out/browser" --target ladybird
+python3 Meta/iOS/validate_app.py "$out/browser/bin/LadybirdBrowser.app"
