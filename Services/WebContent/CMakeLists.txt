@@ -33,6 +33,13 @@ target_compile_options(webcontentservice PRIVATE $<$<COMPILE_LANG_AND_ID:CXX,Cla
 
 add_executable(WebContent main.cpp)
 
+if (IOS)
+    # LibJS reserves native stack space while lazily compiling functions. The
+    # default iOS main thread stack can be smaller than that reservation.
+    # Match JS::VM::MINIMUM_THREAD_STACK_SIZE, used for WebContent workers.
+    target_link_options(WebContent PRIVATE "LINKER:-stack_size,0x800000")
+endif()
+
 if (LINUX)
     target_sources(WebContent PRIVATE ../RendererSandboxLinux.cpp)
 elseif (APPLE AND NOT IOS)
