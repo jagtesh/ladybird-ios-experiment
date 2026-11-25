@@ -106,7 +106,7 @@ def main():
                 ask.write_text('#!/bin/sh\nprintf "%s\\n" "$LADYBIRD_VM_PASSWORD"\n')
                 ask.chmod(0o700)
                 env.update(SSH_ASKPASS=str(ask), SSH_ASKPASS_REQUIRE="force", DISPLAY="local")
-                ssh += ["-o", "NumberOfPasswordPrompts=1"]
+                ssh += ["-o", "PubkeyAuthentication=no", "-o", "NumberOfPasswordPrompts=1"]
             else:
                 ssh += ["-o", "BatchMode=yes"]
 
