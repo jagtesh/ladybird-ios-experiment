@@ -10,6 +10,7 @@
 #include <AK/OwnPtr.h>
 #include <AK/String.h>
 #include <AK/Utf16String.h>
+#include <LibWebCommon/WebView/Debugger.h>
 #include <LibWebView/URL.h>
 #include <UI/iOS/IOSWebView.h>
 #include <stdarg.h>
@@ -17,11 +18,17 @@
 #include <string.h>
 #include <unistd.h>
 
-static constexpr auto interaction_diagnostic_path = "/tmp/ladybird-interaction.log";
+static char const* interaction_diagnostic_path()
+{
+    static NSString* path = [NSProcessInfo.processInfo.environment[@"LADYBIRD_INTERACTION_TEST"] isEqualToString:@"1"]
+        ? [NSTemporaryDirectory() stringByAppendingPathComponent:@"ladybird-interaction.log"]
+        : @"/tmp/ladybird-interaction.log";
+    return path.fileSystemRepresentation;
+}
 
 static void interaction_diagnostic_log(char const* format, ...)
 {
-    auto* file = fopen(interaction_diagnostic_path, "a");
+    auto* file = fopen(interaction_diagnostic_path(), "a");
     if (!file)
         return;
     va_list arguments;
@@ -36,6 +43,7 @@ static void interaction_diagnostic_log(char const* format, ...)
 }
 
 @interface LadybirdContentView : UIView <UIKeyInput>
+@property (nonatomic, copy) void (^requestInteractionSnapshot)(void);
 - (instancetype)initWithWebView:(Ladybird::IOS::WebView*)webView;
 - (void)frameAvailable;
 - (void)stopDisplaying;
@@ -83,6 +91,12 @@ static void interaction_diagnostic_log(char const* format, ...)
 }
 
 - (BOOL)canBecomeFirstResponder { return YES; }
+- (NSString*)accessibilityValue
+{
+    if (self.requestInteractionSnapshot)
+        self.requestInteractionSnapshot();
+    return [super accessibilityValue];
+}
 - (BOOL)hasText { return YES; }
 
 - (void)insertText:(NSString*)text
@@ -200,7 +214,7 @@ static void interaction_diagnostic_log(char const* format, ...)
 - (void)viewDidLoad
 {
     [super viewDidLoad];
-    unlink(interaction_diagnostic_path);
+    unlink(interaction_diagnostic_path());
     interaction_diagnostic_log("view did load");
     self.view.backgroundColor = UIColor.whiteColor;
 
@@ -266,6 +280,42 @@ static void interaction_diagnostic_log(char const* format, ...)
     ]];
 
     __weak LadybirdBrowserViewController* weakSelf = self;
+    BOOL testingInteraction = [NSProcessInfo.processInfo.environment[@"LADYBIRD_INTERACTION_TEST"] isEqualToString:@"1"];
+    if (testingInteraction) {
+        _contentView.isAccessibilityElement = YES;
+        _contentView.accessibilityIdentifier = @"InteractionProbe";
+        _contentView.requestInteractionSnapshot = ^{
+            auto* controller = weakSelf;
+            if (!controller)
+                return;
+            // Read the rendered controls on demand. XCUITest sends the input through UIKit.
+            controller->_webView->js_console_input(MUST(AK::String::from_utf8(R"JS((() => {
+                if (location.protocol !== 'about:' || location.pathname !== 'interaction')
+                    return JSON.stringify({url: location.href, title: document.title});
+                const find = s => document.querySelector(s);
+                const center = (e, offsetX=0, offsetY=0) => {
+                    if (!e) return null;
+                    const r = e.getBoundingClientRect();
+                    return [r.x + r.width/2 + offsetX, r.y + r.height/2 + offsetY];
+                };
+                const iframe = find('iframe'), box = iframe.getBoundingClientRect();
+                const button = iframe.contentDocument?.querySelector('button');
+                return JSON.stringify({ initialized: document.documentElement.dataset.interactionInitialized === 'true',
+                    checkbox: center(find('#css-toggle')), button: center(find('#js-button')), input: center(find('#test-input')),
+                    iframe: center(button, box.x + iframe.clientLeft, box.y + iframe.clientTop),
+                    checked: find('#css-toggle').checked, clicked: find('#js-state').classList.contains('active'),
+                    iframeClicked: button?.textContent === 'iframe click worked',
+                    submitted: find('#log').textContent.includes('submit: q=bird'), width: innerWidth });
+            })())JS"sv)));
+        };
+        _webView->on_received_js_console_result = [weakSelf](WebView::DebuggerValue result) {
+            auto* controller = weakSelf;
+            if (!controller || result.type != WebView::DebuggerValueType::String)
+                return;
+            auto text = result.text.to_well_formed_utf8().to_byte_string();
+            controller->_contentView.accessibilityValue = [NSString stringWithUTF8String:text.characters()];
+        };
+    }
     _webView->on_frame_available = [weakSelf] {
         VERIFY(NSThread.isMainThread);
         auto* controller = weakSelf;
@@ -282,14 +332,14 @@ static void interaction_diagnostic_log(char const* format, ...)
         controller->_locationField.text = [NSString stringWithUTF8String:serialized.characters()];
         [controller updateNavigationButtons];
     };
-    _webView->on_load_finish = [weakSelf](auto const& url) {
+    _webView->on_load_finish = [weakSelf, testingInteraction](auto const& url) {
         VERIFY(NSThread.isMainThread);
         auto* controller = weakSelf;
         if (!controller)
             return;
         auto serialized = url.serialize().to_byte_string();
         interaction_diagnostic_log("load finish %s", serialized.characters());
-        if (!controller->_didInjectInteractionProbe && serialized.starts_with("about:interaction"sv)) {
+        if (!testingInteraction && !controller->_didInjectInteractionProbe && serialized.starts_with("about:interaction"sv)) {
             controller->_didInjectInteractionProbe = YES;
             interaction_diagnostic_log("injecting javascript probe");
             controller->_webView->run_javascript(MUST(AK::String::from_utf8(
@@ -323,7 +373,7 @@ static void interaction_diagnostic_log(char const* format, ...)
             [controller->_contentView resignFirstResponder];
     };
 
-    _locationField.text = @"about:newtab";
+    _locationField.text = testingInteraction ? @"about:interaction" : @"about:newtab";
     [self loadLocation];
 }
 
