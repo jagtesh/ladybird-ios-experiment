@@ -5,6 +5,7 @@ set -eu
 usage() {
     cat <<'HELP'
 Usage: vm_display.sh PRESET [TART_VM]
+  fit              Half the host work area width and its full usable height
   portrait-small    768 x 1024 points
   portrait          834 x 1194 points
   portrait-large   1024 x 1366 points
@@ -20,6 +21,22 @@ HELP
 
 case "${1:-}" in
     -h|--help) usage; exit 0 ;;
+    fit)
+        resolution=$(xcrun swift - <<'SWIFT'
+import AppKit
+
+guard let display = NSScreen.main else {
+    fputs("Run on a Mac desktop with an active display.\n", stderr)
+    exit(1)
+}
+let area = display.visibleFrame
+let window = NSWindow.frameRect(forContentRect: .zero, styleMask: [.titled, .resizable])
+let width = Int((area.width / 2 - window.width).rounded(.down))
+let height = Int((area.height - window.height).rounded(.down))
+print("\(width)x\(height)pt")
+SWIFT
+)
+        ;;
     portrait-small) resolution=768x1024pt ;;
     portrait) resolution=834x1194pt ;;
     portrait-large) resolution=1024x1366pt ;;
