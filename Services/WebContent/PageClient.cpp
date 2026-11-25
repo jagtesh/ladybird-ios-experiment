@@ -867,13 +867,24 @@ void PageClient::rendering_opportunity(i64 frame_time_nanoseconds, double frame_
     if (!m_compositor_rendering_opportunity_outstanding)
         return;
 
+    auto frame_time = static_cast<double>(frame_time_nanoseconds) / 1'000'000.0;
+    auto const& event_loop = Web::HTML::main_thread_event_loop();
+    auto can_join_queued_update = event_loop.rendering_task_queued_or_running() && !event_loop.running_rendering_task();
+    if (!can_join_queued_update && Web::HighResolutionTime::coarsen_time(frame_time) <= Web::HighResolutionTime::coarsen_time(event_loop.last_render_opportunity_time())) {
+        // A delayed display tick can arrive after a watchdog already rendered a later frame.
+        // Request a fresh tick and keep the outstanding watchdog deadline in case no reply arrives.
+        if (auto context = rendering_opportunity_context(); context.has_value())
+            (void)context->request_rendering_opportunity(m_maximum_frames_per_second);
+        return;
+    }
+
     m_compositor_rendering_opportunity_outstanding = false;
     m_compositor_watchdog_deadline = 0;
     m_frame_timer->stop();
     m_frame_timer_purpose = FrameTimerPurpose::Inactive;
     if (isfinite(frame_interval_milliseconds) && frame_interval_milliseconds > 0)
         m_last_rendering_opportunity_frame_interval = frame_interval_milliseconds;
-    grant_rendering_opportunity(static_cast<double>(frame_time_nanoseconds) / 1'000'000.0, Web::HTML::EventLoop::RenderingOpportunitySource::Compositor);
+    grant_rendering_opportunity(frame_time, Web::HTML::EventLoop::RenderingOpportunitySource::Compositor);
 }
 
 void PageClient::grant_rendering_opportunity(double frame_time, Web::HTML::EventLoop::RenderingOpportunitySource source)
