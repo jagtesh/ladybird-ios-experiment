@@ -146,6 +146,19 @@ Vector<ByteString> Process::helper_process_environment(ProcessType type)
     };
 
     Vector<ByteString> environment;
+#if defined(AK_OS_IOS)
+    // Converted device builds retain their device compile-time target. CoreSimulator
+    // supplies the runtime root needed by dyld when starting a nested helper.
+    if (Core::Environment::has("SIMULATOR_UDID"sv)) {
+        if (auto root = Core::Environment::get("SIMULATOR_ROOT"sv); root.has_value()) {
+            environment.append(ByteString::formatted("DYLD_ROOT_PATH={}", *root));
+            for (auto entry : Core::Environment::entries()) {
+                if (entry.name.starts_with("SIMULATOR_"sv) || entry.name == "XPC_SIMULATOR_LAUNCHD_NAME"sv)
+                    environment.append(entry.full_entry);
+            }
+        }
+    }
+#endif
     for (auto** variable = Core::Environment::raw_environ(); *variable; ++variable) {
         auto entry = Core::Environment::Entry::from_chars(*variable);
         auto is_allowed = allowed_names.contains_slow(entry.name) || any_of(allowed_prefixes, [&](auto prefix) { return entry.name.starts_with(prefix); });
