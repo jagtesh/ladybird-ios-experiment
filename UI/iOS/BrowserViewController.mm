@@ -18,9 +18,15 @@
 #include <string.h>
 #include <unistd.h>
 
+static BOOL interaction_test_enabled()
+{
+    static BOOL enabled = [NSProcessInfo.processInfo.environment[@"LADYBIRD_INTERACTION_TEST"] isEqualToString:@"1"];
+    return enabled;
+}
+
 static char const* interaction_diagnostic_path()
 {
-    static NSString* path = [NSProcessInfo.processInfo.environment[@"LADYBIRD_INTERACTION_TEST"] isEqualToString:@"1"]
+    static NSString* path = interaction_test_enabled()
         ? [NSTemporaryDirectory() stringByAppendingPathComponent:@"ladybird-interaction.log"]
         : @"/tmp/ladybird-interaction.log";
     return path.fileSystemRepresentation;
@@ -125,7 +131,10 @@ static void interaction_diagnostic_log(char const* format, ...)
 - (void)frameAvailable
 {
     ++_acceptedFrameCount;
-    interaction_diagnostic_log("frame accepted count=%lu", static_cast<unsigned long>(_acceptedFrameCount));
+    // Keep the startup marker, but don't write to disk for every accepted
+    // frame on the presentation thread outside the interaction test.
+    if (_acceptedFrameCount == 1 || interaction_test_enabled())
+        interaction_diagnostic_log("frame accepted count=%lu", static_cast<unsigned long>(_acceptedFrameCount));
     _framePending = YES;
     _displayLink.paused = NO;
 }
@@ -178,17 +187,26 @@ static void interaction_diagnostic_log(char const* format, ...)
 
 - (void)didPan:(UIPanGestureRecognizer*)recognizer
 {
-    auto translation = [recognizer translationInView:self];
-    auto location = [recognizer locationInView:self];
-    auto scale = UIScreen.mainScreen.scale;
-    if (recognizer.state == UIGestureRecognizerStateBegan)
+    auto state = recognizer.state;
+    if (state == UIGestureRecognizerStateBegan)
         _lastPanTranslation = CGPointZero;
+    else if (state != UIGestureRecognizerStateChanged && state != UIGestureRecognizerStateEnded && state != UIGestureRecognizerStateCancelled)
+        return;
+
+    auto translation = [recognizer translationInView:self];
     auto delta = CGPointMake(translation.x - _lastPanTranslation.x, translation.y - _lastPanTranslation.y);
-    auto phase = Web::ScrollGesturePhase::Ongoing;
-    if (recognizer.state == UIGestureRecognizerStateEnded || recognizer.state == UIGestureRecognizerStateCancelled)
-        phase = Web::ScrollGesturePhase::Ended;
-    _webView->send_scroll({ static_cast<int>(location.x * scale), static_cast<int>(location.y * scale) }, -delta.x * scale, -delta.y * scale, phase);
-    _lastPanTranslation = phase == Web::ScrollGesturePhase::Ended ? CGPointZero : translation;
+    auto point = [self devicePointForViewPoint:[recognizer locationInView:self]];
+    auto completed = state == UIGestureRecognizerStateEnded || state == UIGestureRecognizerStateCancelled;
+
+    // Wheel deltas are CSS pixels (UIKit points before page zoom), while the
+    // hit-test position is in device pixels. The compositor applies the DPR.
+    // Flush the last drag delta before Ended, which the compositor may consume
+    // to start a fling instead of scrolling. A zero Ended also allows snap.
+    if (!completed || delta.x != 0 || delta.y != 0)
+        _webView->send_scroll(point, -delta.x, -delta.y, Web::ScrollGesturePhase::Ongoing);
+    if (completed)
+        _webView->send_scroll(point, 0, 0, Web::ScrollGesturePhase::Ended);
+    _lastPanTranslation = completed ? CGPointZero : translation;
 }
 
 @end
@@ -273,7 +291,7 @@ static void interaction_diagnostic_log(char const* format, ...)
     ]];
 
     __weak LadybirdBrowserViewController* weakSelf = self;
-    BOOL testingInteraction = [NSProcessInfo.processInfo.environment[@"LADYBIRD_INTERACTION_TEST"] isEqualToString:@"1"];
+    BOOL testingInteraction = interaction_test_enabled();
     if (testingInteraction) {
         _contentView.isAccessibilityElement = YES;
         _contentView.accessibilityIdentifier = @"InteractionProbe";
