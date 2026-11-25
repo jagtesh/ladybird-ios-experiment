@@ -22,10 +22,10 @@ class InteractionLogTest(unittest.TestCase):
             "WebContent did not execute JavaScript injected by the browser UI",
         )
 
-    def test_packaged_interaction_script_initializes(self):
+    def test_packaged_interaction_module_initializes(self):
         self.require(
             "url about:interaction#script-initialized",
-            "the packaged interaction.js did not initialize after about:interaction loaded",
+            "interaction.js did not initialize after about:interaction loaded",
         )
 
     def test_checkbox_activation_reaches_its_handler(self):
