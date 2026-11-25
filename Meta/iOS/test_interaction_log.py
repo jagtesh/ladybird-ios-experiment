@@ -40,8 +40,12 @@ class InteractionLogTest(unittest.TestCase):
 
     def test_browser_injected_checkbox_handler_runs(self):
         self.require(
+            "url about:interaction#injected-checkbox-clicked",
+            "a browser-injected checkbox click handler did not run",
+        )
+        self.require(
             "url about:interaction#injected-checkbox-worked",
-            "a browser-injected checkbox handler did not run",
+            "the checkbox default action did not fire change",
         )
 
     def test_browser_injected_button_handler_runs(self):
