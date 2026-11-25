@@ -20,6 +20,9 @@ public:
 
 private:
     virtual bool should_coordinate_browser_process() const override { return false; }
+    // The iOS UI only has one tab, and navigations keep its WebContent process.
+    // An idle spare therefore consumes memory without speeding up navigation.
+    virtual bool should_prewarm_web_content_process() const override { return false; }
     virtual bool should_use_os_geolocation() const override { return true; }
     // The Mach-backed iOS frontend cannot yet transfer a live page's backing
     // stores reliably during a same-tab WebContent process swap.
