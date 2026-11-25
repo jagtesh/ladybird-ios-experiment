@@ -55,6 +55,10 @@ if (VCPKG_TARGET_IS_IOS AND USE_METAL)
     list(APPEND ios12_backport ios12/angle-readpixels-rectangle.patch)
 endif()
 
+if (VCPKG_TARGET_IS_IOS)
+    set(ios_display_backend ios12/angle-display-eagl.patch)
+endif()
+
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO google/angle
@@ -65,6 +69,7 @@ vcpkg_from_github(
         001-fix-builder-error.patch
         002-bsd-support.patch
         ${ios12_backport}
+        ${ios_display_backend}
 )
 
 if (ios12_backport)

@@ -55,13 +55,19 @@ if(USE_OPENGL)
         ${angle_translator_glsl_sources}
         ${angle_translator_glsl_apple_sources}
     )
-    # Enable GLSL compiler output.
-    list(APPEND ANGLE_DEFINITIONS ANGLE_ENABLE_GLSL ANGLE_ENABLE_GL_DESKTOP_BACKEND ANGLE_ENABLE_APPLE_WORKAROUNDS ANGLE_ENABLE_CGL)
+    if(IOS)
+        # Older simulators provide OpenGL ES via EAGL even when they have no Metal device.
+        list(APPEND ANGLE_SOURCES src/libANGLE/renderer/gl/eagl/DisplayEAGL.mm)
+        list(APPEND ANGLE_DEFINITIONS "$<BUILD_INTERFACE:ANGLE_ENABLE_EAGL>")
+        list(APPEND ANGLEGLESv2_LIBRARIES "-framework OpenGLES")
+    else()
+        list(APPEND ANGLE_DEFINITIONS ANGLE_ENABLE_GLSL ANGLE_ENABLE_GL_DESKTOP_BACKEND ANGLE_ENABLE_APPLE_WORKAROUNDS ANGLE_ENABLE_CGL)
+    endif()
 
-    # Still need to link with Metal as we call MTLCreateSystemDefaultDevice even if USE_METAL is not defined
-    list(APPEND ANGLEGLESv2_LIBRARIES
-        "-framework Metal"
-    )
+    if(NOT USE_METAL)
+        # GPUInfo calls MTLCreateSystemDefaultDevice even in an OpenGL-only build.
+        list(APPEND ANGLEGLESv2_LIBRARIES "-framework Metal")
+    endif()
 endif()
 
 if(USE_OPENGL OR ENABLE_WEBGL)
@@ -73,7 +79,9 @@ if(USE_OPENGL OR ENABLE_WEBGL)
         ${libangle_gl_sources}
     )
 
-    list(APPEND ANGLE_DEFINITIONS
-        ANGLE_ENABLE_OPENGL
-    )
+    if(IOS)
+        list(APPEND ANGLE_DEFINITIONS "$<BUILD_INTERFACE:ANGLE_ENABLE_OPENGL>")
+    else()
+        list(APPEND ANGLE_DEFINITIONS ANGLE_ENABLE_OPENGL)
+    endif()
 endif()
