@@ -120,7 +120,11 @@ final class InteractionTests: XCTestCase {
         }
         choose("Open Start Page")
         _ = try wait("Start page did not load") { $0.url == "about:newtab" && $0.title == "New tab" }
-        XCTAssertEqual(address.value as? String, "about:newtab")
+        // Xcode 14's iOS 12 driver omits values of unfocused text fields.
+        // The DOM assertion above verifies navigation on every supported runtime.
+        if #available(iOS 13.0, *) {
+            XCTAssertEqual(address.value as? String, "about:newtab")
+        }
     }
 
     func testKeyboardSubmission() throws {
