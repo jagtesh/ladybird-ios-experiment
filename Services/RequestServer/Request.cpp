@@ -12,6 +12,7 @@
 #include <LibCore/File.h>
 #include <LibCore/MimeData.h>
 #include <LibCore/Notifier.h>
+#include <LibCore/SocketSignal.h>
 #include <LibCore/System.h>
 #include <LibHTTP/Cache/DiskCache.h>
 #include <LibHTTP/Cache/Utilities.h>
@@ -1822,13 +1823,15 @@ ErrorOr<Requests::ExportedRequest> Request::export_response()
 
     int status_fds[2] {};
     TRY(Core::System::socketpair(AF_LOCAL, SOCK_STREAM, 0, status_fds));
+    auto writer = IPC::File::adopt_fd(status_fds[0]);
+    auto status = IPC::File::adopt_fd(status_fds[1]);
+    TRY(Core::SocketSignal::suppress_on_fd(status_fds[0]));
     TRY(Core::System::set_socket_blocking(status_fds[0], false));
     TRY(Core::System::set_socket_blocking(status_fds[1], false));
-    auto status = IPC::File::adopt_fd(status_fds[1]);
     auto body = IPC::File::adopt_fd(TRY(Core::System::dup(m_client_request_pipe->reader_fd())));
 
     m_export = Export {};
-    m_export->status_fd = status_fds[0];
+    m_export->status_fd = writer.take_fd();
     m_export->notifier = Core::Notifier::construct(status_fds[0], Core::NotificationType::Read);
     m_export->notifier->on_activation = weak_callback(*this, [](auto& self) { self.importer_went_away(); });
 
@@ -1867,7 +1870,7 @@ void Request::write_export_result()
         .has_network_error = m_network_error.has_value(),
         .network_error = m_network_error.value_or(Requests::NetworkError::Unknown),
     };
-    (void)Core::System::send(m_export->status_fd, { &result, sizeof(result) }, MSG_NOSIGNAL);
+    (void)Core::System::send(m_export->status_fd, { &result, sizeof(result) }, Core::SocketSignal::send_flags);
     m_export->close();
 }
 

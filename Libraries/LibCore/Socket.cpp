@@ -12,6 +12,15 @@
 
 namespace Core {
 
+// Older Darwin CMSG_SPACE uses pointer casts that cannot be evaluated in
+// a C++ constant expression. Both components already satisfy its 4-byte ABI.
+#if defined(AK_OS_IOS) && !defined(MSG_NOSIGNAL)
+static_assert(sizeof(cmsghdr) % 4 == 0 && sizeof(int) == 4);
+static constexpr size_t local_control_size = sizeof(cmsghdr) + sizeof(int) * LocalSocket::MAX_TRANSFER_FDS;
+#elif !defined(AK_OS_WINDOWS)
+static constexpr size_t local_control_size = CMSG_SPACE(sizeof(int) * LocalSocket::MAX_TRANSFER_FDS);
+#endif
+
 ErrorOr<int> Socket::create_fd(SocketDomain domain, SocketType type)
 {
     int socket_domain;
@@ -275,6 +284,7 @@ ErrorOr<NonnullOwnPtr<TCPSocket>> TCPSocket::connect(SocketAddress const& addres
 
     auto fd = TRY(create_fd(socket_domain, SocketType::Stream));
     socket->m_helper.set_fd(fd);
+    TRY(SocketSignal::suppress_on_fd(fd));
 
     TRY(connect_inet(fd, address));
 
@@ -289,6 +299,7 @@ ErrorOr<NonnullOwnPtr<TCPSocket>> TCPSocket::adopt_fd(int fd)
     }
 
     auto socket = TRY(adopt_nonnull_own_or_enomem(new (nothrow) TCPSocket()));
+    TRY(SocketSignal::suppress_on_fd(fd));
     socket->m_helper.set_fd(fd);
     socket->setup_notifier();
     return socket;
@@ -326,6 +337,7 @@ ErrorOr<NonnullOwnPtr<UDPSocket>> UDPSocket::connect(SocketAddress const& addres
 
     auto fd = TRY(create_fd(socket_domain, SocketType::Datagram));
     socket->m_helper.set_fd(fd);
+    TRY(SocketSignal::suppress_on_fd(fd));
     if (timeout.has_value()) {
         TRY(socket->m_helper.set_receive_timeout(timeout.value()));
     }
@@ -358,6 +370,8 @@ ErrorOr<NonnullOwnPtr<LocalSocket>> LocalSocket::connect(ByteString const& path,
 
     auto fd = TRY(create_fd(SocketDomain::Local, SocketType::Stream));
     socket->m_helper.set_fd(fd);
+    if (prevent_sigpipe == PreventSIGPIPE::Yes)
+        TRY(SocketSignal::suppress_on_fd(fd));
 
     TRY(connect_local(fd, path));
 
@@ -372,6 +386,8 @@ ErrorOr<NonnullOwnPtr<LocalSocket>> LocalSocket::adopt_fd(int fd, PreventSIGPIPE
     }
 
     auto socket = TRY(adopt_nonnull_own_or_enomem(new (nothrow) LocalSocket(prevent_sigpipe)));
+    if (prevent_sigpipe == PreventSIGPIPE::Yes)
+        TRY(SocketSignal::suppress_on_fd(fd));
     socket->m_helper.set_fd(fd);
     socket->setup_notifier();
     return socket;
@@ -387,7 +403,7 @@ ErrorOr<size_t> LocalSocket::send_message(ReadonlyBytes data, int flags, Vector<
 
     auto const fd_payload_size = num_fds * sizeof(int);
 
-    alignas(struct cmsghdr) char control_buf[CMSG_SPACE(sizeof(int) * MAX_TRANSFER_FDS)] {};
+    alignas(struct cmsghdr) char control_buf[local_control_size] {};
 
     // Note: We don't use designated initializers here due to weirdness with glibc's flexible array members.
     auto* header = new (control_buf) cmsghdr {};
@@ -416,7 +432,7 @@ ErrorOr<Bytes> LocalSocket::receive_message(AK::Bytes buffer, int flags, Vector<
         .iov_len = buffer.size(),
     };
 
-    alignas(struct cmsghdr) char control_buf[CMSG_SPACE(sizeof(int) * MAX_TRANSFER_FDS)] {};
+    alignas(struct cmsghdr) char control_buf[local_control_size] {};
 
     struct msghdr msg = {};
     msg.msg_iov = &iov;

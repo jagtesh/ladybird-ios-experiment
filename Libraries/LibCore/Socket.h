@@ -14,6 +14,7 @@
 #include <LibCore/Export.h>
 #include <LibCore/Notifier.h>
 #include <LibCore/SocketAddress.h>
+#include <LibCore/SocketSignal.h>
 
 namespace Core {
 
@@ -97,7 +98,7 @@ protected:
     {
         int flags = 0;
         if (m_prevent_sigpipe)
-            flags |= MSG_NOSIGNAL;
+            flags |= SocketSignal::send_flags;
         return flags;
     }
 

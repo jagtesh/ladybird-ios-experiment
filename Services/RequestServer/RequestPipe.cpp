@@ -5,6 +5,7 @@
  */
 
 #include <LibCore/SocketAddress.h>
+#include <LibCore/SocketSignal.h>
 #include <LibCore/System.h>
 #include <RequestServer/RequestPipe.h>
 
@@ -47,6 +48,8 @@ ErrorOr<RequestPipe> RequestPipe::create()
 {
     int socket_fds[2] {};
     TRY(Core::System::socketpair(AF_LOCAL, SOCK_STREAM, 0, socket_fds));
+    RequestPipe pipe(socket_fds[0], socket_fds[1]);
+    TRY(Core::SocketSignal::suppress_on_fd(socket_fds[1]));
     TRY(Core::System::set_socket_blocking(socket_fds[0], false));
     TRY(Core::System::set_socket_blocking(socket_fds[1], false));
 
@@ -57,12 +60,12 @@ ErrorOr<RequestPipe> RequestPipe::create()
     (void)Core::System::setsockopt(socket_fds[0], SOL_SOCKET, SO_RCVBUF, &buffer_size, sizeof(buffer_size));
     (void)Core::System::setsockopt(socket_fds[1], SOL_SOCKET, SO_SNDBUF, &buffer_size, sizeof(buffer_size));
 
-    return RequestPipe(socket_fds[0], socket_fds[1]);
+    return pipe;
 }
 
 ErrorOr<size_t> RequestPipe::write(ReadonlyBytes bytes)
 {
-    return Core::System::send(m_writer_fd, bytes, MSG_NOSIGNAL);
+    return Core::System::send(m_writer_fd, bytes, Core::SocketSignal::send_flags);
 }
 
 }
