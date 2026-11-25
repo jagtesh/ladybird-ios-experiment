@@ -61,12 +61,18 @@ static void interaction_diagnostic_log(char const* format, ...)
     CADisplayLink* _displayLink;
     BOOL _framePending;
     NSUInteger _acceptedFrameCount;
+    NSUInteger _submittedFrameCount;
+    NSUInteger _lastAcceptedCount;
+    NSUInteger _lastSubmittedCount;
+    CFTimeInterval _lastReportTime;
+    BOOL _frameStatsEnabled;
 }
 
 - (instancetype)initWithWebView:(Ladybird::IOS::WebView*)webView
 {
     if ((self = [super initWithFrame:CGRectZero])) {
         _webView = webView;
+        _frameStatsEnabled = [NSProcessInfo.processInfo.environment[@"LADYBIRD_IOS_FRAME_STATS"] isEqualToString:@"1"];
         self.backgroundColor = UIColor.whiteColor;
         self.opaque = YES;
         self.layer.contentsGravity = kCAGravityResize;
@@ -128,9 +134,25 @@ static void interaction_diagnostic_log(char const* format, ...)
     _webView->resize({ static_cast<int>(self.bounds.size.width * scale), static_cast<int>(self.bounds.size.height * scale) });
 }
 
+- (void)reportFrameStats
+{
+    if (!_frameStatsEnabled)
+        return;
+    auto now = CACurrentMediaTime();
+    if (_lastReportTime && now - _lastReportTime < 1.0)
+        return;
+    if (_lastReportTime)
+        interaction_diagnostic_log("frame stats t=%.3f interval=%.3f accepted=%lu submitted=%lu", now, now - _lastReportTime,
+            static_cast<unsigned long>(_acceptedFrameCount - _lastAcceptedCount), static_cast<unsigned long>(_submittedFrameCount - _lastSubmittedCount));
+    _lastReportTime = now;
+    _lastAcceptedCount = _acceptedFrameCount;
+    _lastSubmittedCount = _submittedFrameCount;
+}
+
 - (void)frameAvailable
 {
     ++_acceptedFrameCount;
+    [self reportFrameStats];
     // Keep the startup marker, but don't write to disk for every accepted
     // frame on the presentation thread outside the interaction test.
     if (_acceptedFrameCount == 1 || interaction_test_enabled())
@@ -158,6 +180,7 @@ static void interaction_diagnostic_log(char const* format, ...)
     self.layer.contents = (__bridge id)image;
     [CATransaction commit];
     CGImageRelease(image);
+    ++_submittedFrameCount;
 
     if (!_framePending)
         displayLink.paused = YES;
