@@ -393,9 +393,9 @@ static void interaction_diagnostic_log(char const* format, ...)
             [controller->_contentView resignFirstResponder];
     };
 
-    _locationField.text = @"about:newtab";
-    if (testingInteraction)
-        _locationField.text = NSProcessInfo.processInfo.environment[@"LADYBIRD_INTERACTION_START_URL"] ?: @"about:interaction";
+    // Performance probes can open a URL without polling DOM accessibility state on each frame.
+    _locationField.text = NSProcessInfo.processInfo.environment[@"LADYBIRD_INTERACTION_START_URL"]
+        ?: (testingInteraction ? @"about:interaction" : @"about:newtab");
     [self loadLocation];
 }
 
