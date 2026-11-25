@@ -10,6 +10,35 @@ replace the requested output package.
 
 ## Host prerequisites
 
+### Monterey VM and iOS 12.4
+
+Run `Meta/iOS/test_monterey.py` on the host. It builds an x86_64 Simulator
+bundle, starts the existing `ladybird-monterey` Tart VM when needed, and uses
+its Xcode 14.2 installation to install and launch Ladybird on the iOS 12.4
+simulator named `Ladybird iPad 12.4`. The interaction test taps the installed
+browser and checks its DOM state, local redirect and module trace.
+
+The guest requires Remote Login, Rosetta, and the iOS 12.4 runtime. The runner
+uses your existing SSH authentication as guest user `admin`. For password
+authentication in zsh, enter the guest password once for the shell session:
+
+```sh
+read -rs 'LADYBIRD_VM_PASSWORD?Guest password: '; echo
+export LADYBIRD_VM_PASSWORD
+Meta/iOS/test_monterey.py
+unset LADYBIRD_VM_PASSWORD
+```
+
+The host build requires the pinned Rust toolchain's `x86_64-apple-ios`
+standard library, a configured vcpkg checkout and the host simulator SDK.
+For an existing simulator build, pass `--app /path/to/LadybirdBrowser.app`.
+Use `--vm`, `--user`, or `--udid` to select another configured guest or
+simulator. Each invocation creates a directory under `Build/monterey-tests/`
+with its host log and exit status. Runs that reach XCTest also retrieve the
+guest result JSON, build log, XCTest result bundle and available failure
+diagnostics. Open `Interaction.xcresult` with Xcode to inspect the test.
+The runner keeps incremental CMake, transfer and XCTest build caches.
+
 ### Local interaction regression
 
 With the device build configured and an iPad simulator installed, run
