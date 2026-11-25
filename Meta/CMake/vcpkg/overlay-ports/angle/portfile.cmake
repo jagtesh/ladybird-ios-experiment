@@ -47,7 +47,10 @@ if (VCPKG_TARGET_IS_IOS AND USE_METAL)
     if (TARGET_TRIPLET STREQUAL "arm64-ios12-static")
         set(ios12_backport ios12/angle-feature-query.patch)
     else()
-        set(ios12_backport ios12/angle-runtime-availability.patch)
+        set(ios12_backport
+            ios12/angle-runtime-availability.patch
+            ios12/angle-depth16-availability.patch
+        )
     endif()
 endif()
 
