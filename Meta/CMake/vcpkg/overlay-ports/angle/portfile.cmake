@@ -52,6 +52,7 @@ if (VCPKG_TARGET_IS_IOS AND USE_METAL)
             ios12/angle-depth16-availability.patch
         )
     endif()
+    list(APPEND ios12_backport ios12/angle-readpixels-rectangle.patch)
 endif()
 
 vcpkg_from_github(
