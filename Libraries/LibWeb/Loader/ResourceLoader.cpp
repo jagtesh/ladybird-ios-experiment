@@ -23,6 +23,7 @@
 #include <LibWeb/Fetch/Infrastructure/NetworkPartitionKey.h>
 #include <LibWeb/Loader/ContentBlocker.h>
 #include <LibWeb/Loader/GeneratedPagesLoader.h>
+#include <LibWeb/Loader/InteractionTrace.h>
 #include <LibWeb/Loader/LoadRequest.h>
 #include <LibWeb/Loader/ResourceLoader.h>
 #include <LibWeb/Page/Page.h>
@@ -425,13 +426,17 @@ void ResourceLoader::handle_resource_load_request(LoadRequest const& request, Re
 {
     auto const& url = request.url().value();
 
+    trace_interaction_module(url, "open {}", url);
     auto resource = Core::Resource::load_from_uri(url.serialize());
     if (resource.is_error()) {
+        trace_interaction_module(url, "open-error {}", resource.error());
         on_error(ByteString::formatted("{}", resource.error()));
         return;
     }
 
     auto resource_value = resource.release_value();
+    if (!resource_value->is_directory())
+        trace_interaction_module(url, "read {}", resource_value->data().size());
 
     // When resource URI is a directory use file directory loader to generate response
     if (resource_value->is_directory()) {

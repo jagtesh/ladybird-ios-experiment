@@ -1,3 +1,4 @@
+document.documentElement.dataset.interactionStarted = 'true';
 const log = document.querySelector('#log');
 let sequence = 0;
 
@@ -56,4 +57,5 @@ document.querySelector('#webgl-button').addEventListener('click', () => {
 });
 
 record('script initialized');
+document.documentElement.dataset.interactionInitialized = 'true';
 exposeState('script-initialized');

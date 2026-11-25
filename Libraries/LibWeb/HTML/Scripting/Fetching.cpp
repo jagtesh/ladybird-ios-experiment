@@ -38,6 +38,7 @@
 #include <LibWeb/HTML/Scripting/ModuleScript.h>
 #include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
 #include <LibWeb/HTML/Window.h>
+#include <LibWeb/Loader/InteractionTrace.h>
 #include <LibWeb/Infra/SerializedURL.h>
 #include <LibWeb/Platform/EventLoopPlugin.h>
 #include <LibWeb/Platform/ThreadPoolWork.h>
@@ -773,6 +774,8 @@ void fetch_single_module_script(JS::Realm& realm,
     // 1. Let moduleType be "javascript-or-wasm".
     Utf16String module_type = "javascript-or-wasm"_utf16;
 
+    trace_interaction_module(url, "resolved {}", url);
+
     // 2. If moduleRequest was given, then set moduleType to the result of running the module type from module request steps given moduleRequest.
     if (module_request.has_value())
         module_type = module_type_from_module_request(*module_request);
@@ -836,6 +839,7 @@ void fetch_single_module_script(JS::Realm& realm,
         //    - bodyBytes is null or failure; or
         //    - response's status is not an ok status,
         if (body_bytes.has<Empty>() || body_bytes.has<Fetch::Infrastructure::FetchAlgorithms::ConsumeBodyFailureTag>() || !Fetch::Infrastructure::is_ok_status(response->status())) {
+            trace_interaction_module(url, "response-error status={} reason={}", response->status(), response->network_error_message().value_or("body missing or failed"_string));
             // then:
             // 1. Let callbacks be moduleMap[(url, moduleType)].
             // 2. Remove moduleMap[(url, moduleType)].
@@ -847,6 +851,8 @@ void fetch_single_module_script(JS::Realm& realm,
 
         // 2. Let mimeType be the result of extracting a MIME type from response's header list.
         auto mime_type = Fetch::Infrastructure::extract_mime_type(response->header_list());
+
+        trace_interaction_module(url, "response status={} bytes={} mime={}", response->status(), body_bytes_view(body_bytes).size(), mime_type.has_value() ? mime_type->serialized() : "missing"_string);
 
         // 3. Let moduleScript be null.
         GC::Ptr<ModuleScript> module_script;
@@ -886,6 +892,7 @@ void fetch_single_module_script(JS::Realm& realm,
             //    and options.
             if (mime_type.has_value() && mime_type->is_javascript() && module_type == "javascript-or-wasm"sv) {
                 auto url_string = url.to_byte_string();
+                trace_interaction_module(url, "compile-start");
                 auto response_url = response->url().value_or({});
                 auto module_type_string = module_type;
                 auto source_filename = utf16_string_from_url_ascii(url_string.view());
@@ -899,6 +906,7 @@ void fetch_single_module_script(JS::Realm& realm,
                             : ModuleScript::create_from_pre_parsed(url_string, source_code, settings_object, move(response_url), move(result.parsed)).release_value_but_fixme_should_propagate_errors();
                         if (module_script)
                             module_script->set_fetch_options(options);
+                        trace_interaction_module(url, "compile-finish script={}", !!module_script);
                         settings_object.module_map().complete_fetch(url, module_type_string, module_script);
                     }));
                 return;
