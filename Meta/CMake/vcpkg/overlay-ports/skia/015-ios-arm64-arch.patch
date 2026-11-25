@@ -1,0 +1,27 @@
+--- a/gn/skia/BUILD.gn
++++ b/gn/skia/BUILD.gn
+@@ -12,6 +12,7 @@
+ declare_args() {
+   extra_asmflags = []
+   extra_cflags = []
++  skia_ios_arm64e_slice = true
+   extra_cflags_c = []
+   extra_cflags_cc = []
+   extra_ldflags = []
+@@ -189,9 +190,13 @@
+       _arch_flags = [
+         "-arch",
+         "arm64",
+-        "-arch",
+-        "arm64e",
+-      ]
++      ]
++      if (skia_ios_arm64e_slice) {
++        _arch_flags += [
++          "-arch",
++          "arm64e",
++        ]
++      }
+     } else if (current_cpu == "x86") {
+       _arch_flags = [
+         "-arch",

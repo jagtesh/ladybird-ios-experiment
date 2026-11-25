@@ -22,6 +22,7 @@ vcpkg_from_github(
 
         # Used in src/gpu/ganesh/d3d/GrD3DBackendSurface.cpp:118, next time we update skia port, check if this patch is still needed
         014-fix-direct3d.patch
+        015-ios-arm64-arch.patch
 )
 
 # De-vendor
@@ -118,6 +119,14 @@ if(VCPKG_TARGET_IS_ANDROID)
     string(APPEND OPTIONS " target_os=\"android\"")
 elseif(VCPKG_TARGET_IS_IOS)
     string(APPEND OPTIONS " target_os=\"ios\"")
+    if(VCPKG_OSX_DEPLOYMENT_TARGET)
+        string(APPEND OPTIONS " ios_min_target=\"${VCPKG_OSX_DEPLOYMENT_TARGET}\"")
+    endif()
+    if(VCPKG_TARGET_ARCHITECTURE STREQUAL "arm64" AND VCPKG_OSX_ARCHITECTURES STREQUAL "arm64")
+        # GN's extra_cflags_cc do not reach Metal Objective-C++ sources.
+        # Match the arm64 iOS triplet's A7 target for every source language.
+        string(APPEND OPTIONS " skia_ios_arm64e_slice=false extra_cflags=[\"-mcpu=apple-a7\",\"-mno-outline-atomics\"]")
+    endif()
 elseif(VCPKG_TARGET_IS_EMSCRIPTEN)
     string(APPEND OPTIONS " target_os=\"wasm\"")
 elseif(VCPKG_TARGET_IS_WINDOWS)
