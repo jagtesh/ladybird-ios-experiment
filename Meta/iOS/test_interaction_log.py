@@ -38,6 +38,18 @@ class InteractionLogTest(unittest.TestCase):
             "the button click handler never exposed its state",
         )
 
+    def test_browser_injected_checkbox_handler_runs(self):
+        self.require(
+            "url about:interaction#injected-checkbox-worked",
+            "a browser-injected checkbox handler did not run",
+        )
+
+    def test_browser_injected_button_handler_runs(self):
+        self.require(
+            "url about:interaction#injected-click-worked",
+            "a browser-injected button handler did not run",
+        )
+
     def test_taps_are_acknowledged_by_web_content(self):
         downs = re.findall(r"input ack id=\d+ type=0 result=\d+", self.log)
         ups = re.findall(r"input ack id=\d+ type=1 result=\d+", self.log)
