@@ -144,7 +144,42 @@ interaction trace on the iPad. Label that experiment mixed-SDK and record the
 reused archive and its build provenance. The strict build stops on the first
 incompatible dependency so these experiments stay distinguishable.
 
-## Validate and package
+## Standard development sideload
+
+To try a regular sandboxed install, use an existing Apple Development identity
+and an iOS development provisioning profile that includes the target iPad's
+UDID, that identity's certificate and the chosen development bundle ID. See
+[Apple's guide to creating a development provisioning profile](https://developer.apple.com/help/account/provisioning-profiles/create-a-development-provisioning-profile/).
+The distinct bundle ID keeps the test install separate from an existing
+jailbreak installation and its data.
+
+```sh
+security find-identity -v -p codesigning
+python3 Meta/iOS/package_sideload.py \
+    --app Build/ios-release/bin/LadybirdBrowser.app \
+    --profile /path/to/development.mobileprovision \
+    --udid "$IPAD_UDID" --identity "$CERTIFICATE_SHA1" \
+    --output Build/LadybirdDev.ipa
+```
+
+The default bundle ID is `org.ladybird.Ladybird.Dev`. Supply `--bundle-id`
+if your profile authorizes a different development ID. Packaging does not
+modify the source app or contact the iPad. For one authorized USB install of
+the resulting IPA, use the device's ordinary installation service.
+
+```sh
+python3 Meta/iOS/run_with_timeout.py 180 -- \
+    ideviceinstaller -u "$IPAD_UDID" install Build/LadybirdDev.ipa
+```
+
+Open **Ladybird Dev** on the iPad to test startup. A valid signature or
+successful install does not mean the browser works in the normal iOS sandbox.
+This build still needs to start embedded services such as WebContent as child
+processes. The development IPA neither grants jailbreak entitlements nor
+changes that process model. A successful smoke test must actually render a
+page, not just display an icon or open the browser UI.
+
+## Validate and package for a rootful jailbreak
 
 After the iOS build has produced `LadybirdBrowser.app`, create a package without
 modifying that build output:
@@ -290,8 +325,9 @@ simulator, and copy the XCTest results back. The first setup uses Apple's
 Xcode 14.2 archive. Set `LADYBIRD_XCODE_XIP` to override the default path in
 Downloads. Use the VM authentication described above.
 
-For a connected rootful iOS 12 iPad and an already configured arm64 build,
-select the USB identifier, existing root SSH identity and a new release number:
+For the separate rootful jailbreak flow on an iOS 12 iPad, use an already
+configured arm64 build and select the USB identifier, existing root SSH
+identity and a new release number:
 
 ```sh
 idevice_id -l
