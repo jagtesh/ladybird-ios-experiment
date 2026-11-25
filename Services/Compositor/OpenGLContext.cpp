@@ -61,6 +61,9 @@ using namespace Compositing::WebGL;
 
 struct OpenGLContext::ColorBuffer {
     RefPtr<Gfx::PaintingSurface> painting_surface;
+#ifdef ENABLE_WEBGL_CPU_PAINTING_SURFACE
+    RefPtr<Gfx::Bitmap> cpu_bitmap;
+#endif
 #ifdef AK_OS_MACOS
     OwnPtr<Gfx::SharedImageBuffer> shared_image_buffer;
 #endif
@@ -177,6 +180,9 @@ void OpenGLContext::free_color_buffer([[maybe_unused]] ColorBuffer& color_buffer
 
     // NB: The compositor may still hold the painting surface of the presented buffer; it keeps the shared image alive.
     color_buffer.painting_surface = nullptr;
+#    ifdef ENABLE_WEBGL_CPU_PAINTING_SURFACE
+    color_buffer.cpu_bitmap = nullptr;
+#    endif
 #    ifdef AK_OS_MACOS
     color_buffer.shared_image_buffer = nullptr;
 #    endif
@@ -579,10 +585,10 @@ bool OpenGLContext::allocate_vkimage_color_buffer(ColorBuffer& color_buffer, Gfx
 #if defined(ENABLE_WEBGL_CPU_PAINTING_SURFACE)
 void OpenGLContext::allocate_cpu_painting_surface(ColorBuffer& color_buffer)
 {
-    color_buffer.painting_surface = Gfx::PaintingSurface::create_with_size(
-        m_size,
-        Gfx::BitmapFormat::BGRA8888,
-        Gfx::AlphaType::Premultiplied);
+    // Read into the storage Skia composites. Matching GL_RGBA avoids converting a full frame
+    // and allocating a temporary bitmap on every present.
+    color_buffer.cpu_bitmap = MUST(Gfx::Bitmap::create(Gfx::BitmapFormat::RGBA8888, Gfx::AlphaType::Premultiplied, m_size));
+    color_buffer.painting_surface = Gfx::PaintingSurface::wrap_bitmap(*color_buffer.cpu_bitmap);
 
     eglMakeCurrent(m_impl->display, EGL_NO_SURFACE, EGL_NO_SURFACE, m_impl->context);
 
@@ -608,10 +614,10 @@ void OpenGLContext::allocate_cpu_painting_surface(ColorBuffer& color_buffer)
 void OpenGLContext::copy_default_framebuffer_to_cpu_painting_surface()
 {
     VERIFY(m_impl->uses_cpu_painting_surface);
-    auto& painting_surface = m_impl->color_buffers[m_impl->drawing_color_buffer_index].painting_surface;
-    VERIFY(painting_surface);
-
-    auto bitmap = MUST(Gfx::Bitmap::create(Gfx::BitmapFormat::RGBA8888, Gfx::AlphaType::Premultiplied, m_size));
+    auto& color_buffer = m_impl->color_buffers[m_impl->drawing_color_buffer_index];
+    auto& bitmap = color_buffer.cpu_bitmap;
+    VERIFY(bitmap);
+    color_buffer.painting_surface->notify_content_will_change();
 
     GLenum framebuffer_target = GL_FRAMEBUFFER;
     GLenum framebuffer_binding = GL_FRAMEBUFFER_BINDING;
@@ -681,8 +687,6 @@ void OpenGLContext::copy_default_framebuffer_to_cpu_painting_surface()
     glBindFramebuffer(framebuffer_target, original_framebuffer);
     if (m_webgl_version == WebGLVersion::WebGL2)
         glReadBuffer(original_read_buffer);
-
-    painting_surface->write_from_bitmap(*bitmap);
 }
 #endif
 
