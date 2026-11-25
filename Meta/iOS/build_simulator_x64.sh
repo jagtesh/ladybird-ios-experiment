@@ -9,6 +9,11 @@ sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
 triplet=x64-ios-simulator-static
 host_triplet="$(uname -m)-osx-dynamic"
 [[ "$host_triplet" != x86_64-osx-dynamic ]] || host_triplet=x64-osx-dynamic
+# Resolve the repo-pinned Rust tools explicitly. Homebrew rustc may be ahead
+# of rustup on PATH and cannot see standard libraries installed by rustup.
+rustup target add x86_64-apple-ios
+rustc=$(rustup which rustc)
+cargo=$(rustup which cargo)
 mkdir -p "$out"
 "$vcpkg/vcpkg" install --triplet "$triplet" --host-triplet "$host_triplet" \
     --overlay-triplets="$repo/Meta/CMake/vcpkg/release-triplets" \
@@ -21,6 +26,7 @@ cmake -S . -B "$out/browser" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$vcpkg/scripts/buildsystems/vcpkg.cmake" \
     -DVCPKG_MANIFEST_INSTALL=OFF -DVCPKG_INSTALLED_DIR="$out/dependencies" \
     -DVCPKG_TARGET_TRIPLET="$triplet" -DVCPKG_HOST_TRIPLET="$host_triplet" \
+    -DRUST_RUSTC:FILEPATH="$rustc" -DRUST_CARGO:FILEPATH="$cargo" \
     -DRUST_TARGET_TRIPLE=x86_64-apple-ios -DLADYBIRD_BASELINE_CPU_TARGET=ON \
     -DENABLE_JS_JIT=OFF -DLADYBIRD_GENERATE_DSYM=OFF
 cmake --build "$out/browser" --target AudioServer Compositor Hub ImageDecoder \
