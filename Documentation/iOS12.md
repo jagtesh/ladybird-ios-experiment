@@ -281,3 +281,26 @@ python3 Meta/iOS/run_with_timeout.py 30 -- \
 
 If installation or launch fails, preserve the `.deb` checksum, command output,
 syslog, crash report, and the exact Ladybird commit before changing the build.
+
+### One-command iPad runs
+
+Run `Meta/iOS/run_ipad.sh simulator` to provision or reuse the Monterey VM,
+build the x86_64 app on the host, install and launch it in the iOS 12.4
+simulator, and copy the XCTest results back. The first setup uses Apple's
+Xcode 14.2 archive. Set `LADYBIRD_XCODE_XIP` to override the default path in
+Downloads. Use the VM authentication described above.
+
+For a connected rootful iOS 12 iPad and an already configured arm64 build,
+select the USB identifier, existing root SSH identity and a new release number:
+
+```sh
+idevice_id -l
+Meta/iOS/run_ipad.sh device --udid "$IPAD_UDID" --identity "$IPAD_SSH_KEY" --release "$RELEASE"
+```
+
+The device run builds the browser and helpers, signs and validates a package,
+compares SHA-256 after transfer, installs once, checks the installed version
+and opens the app by bundle ID. Its launch smoke test requires a fresh
+`about:newtab` load, an accepted frame, and live browser and renderer
+processes. Each release has a host directory in `Build/ipad-tests/` containing
+the package, build manifest, deployment log, trace and JSON verdict.
