@@ -51,6 +51,31 @@ def output(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
+def legacy_test_cases(bundle):
+    """Read the per-method verdicts recorded by Xcode 14, including failures."""
+    def read(*args):
+        return json.loads(output("xcrun", "xcresulttool", "get", "--format", "json",
+                                 "--path", str(bundle), *args))
+
+    def cases(node):
+        if isinstance(node, list):
+            for child in node:
+                yield from cases(child)
+        elif isinstance(node, dict):
+            if "testStatus" in node:
+                yield node["identifier"]["_value"], node["testStatus"]["_value"]
+            else:
+                for child in node.values():
+                    yield from cases(child)
+
+    results = {}
+    for action in read()["actions"]["_values"]:
+        reference = action["actionResult"].get("testsRef")
+        if reference:
+            results.update(cases(read("--id", reference["id"]["_value"])))
+    return results
+
+
 def collect_crashes(udid, bundle, run_dir, since):
     # Monterey writes simulator crashes to the VM user's DiagnosticReports.
     # Restrict copies to this run and this specific installed app or its helpers.
@@ -112,7 +137,12 @@ def run_installed(udid, run_dir, derived_data, *, legacy=False, timeout=180):
         engine = subprocess.run([sys.executable, HERE / "check_module_trace.py", run_dir / "module.log"],
                                 capture_output=True, text=True)
         metadata["module_trace"] = (engine.stdout + engine.stderr).strip()
-        metadata["passed"] = result.returncode == engine.returncode == 0
+        passed = result.returncode == engine.returncode == 0
+        if legacy and (run_dir / "Interaction.xcresult").exists():
+            tests = legacy_test_cases(run_dir / "Interaction.xcresult")
+            metadata["tests"] = tests
+            passed = passed and bool(tests) and all(status == "Success" for status in tests.values())
+        metadata["passed"] = passed
     except (OSError, KeyError, subprocess.SubprocessError) as error:
         metadata["error"] = str(error)
     finally:

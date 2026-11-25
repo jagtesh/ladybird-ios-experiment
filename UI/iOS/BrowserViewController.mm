@@ -91,12 +91,6 @@ static void interaction_diagnostic_log(char const* format, ...)
 }
 
 - (BOOL)canBecomeFirstResponder { return YES; }
-- (NSString*)accessibilityValue
-{
-    if (self.requestInteractionSnapshot)
-        self.requestInteractionSnapshot();
-    return [super accessibilityValue];
-}
 - (BOOL)hasText { return YES; }
 
 - (void)insertText:(NSString*)text
@@ -288,7 +282,7 @@ static void interaction_diagnostic_log(char const* format, ...)
             auto* controller = weakSelf;
             if (!controller)
                 return;
-            // Read the rendered controls on demand. XCUITest sends the input through UIKit.
+            // Observe the rendered page. XCUITest sends every gesture through UIKit.
             controller->_webView->js_console_input(MUST(AK::String::from_utf8(R"JS((() => {
                 if (location.protocol !== 'about:' || location.pathname !== 'interaction')
                     return JSON.stringify({url: location.href, title: document.title});
@@ -303,6 +297,7 @@ static void interaction_diagnostic_log(char const* format, ...)
                 return JSON.stringify({ initialized: document.documentElement.dataset.interactionInitialized === 'true',
                     checkbox: center(find('#css-toggle')), button: center(find('#js-button')), input: center(find('#test-input')),
                     iframe: center(button, box.x + iframe.clientLeft, box.y + iframe.clientTop),
+                    inputFocused: document.activeElement === find('#test-input'),
                     checked: find('#css-toggle').checked, color: getComputedStyle(find('#css-state')).backgroundColor,
                     clicked: find('#js-state').classList.contains('active'),
                     iframeClicked: button?.textContent === 'iframe click worked',
@@ -314,14 +309,27 @@ static void interaction_diagnostic_log(char const* format, ...)
             if (!controller || result.type != WebView::DebuggerValueType::String)
                 return;
             auto text = result.text.to_well_formed_utf8().to_byte_string();
-            controller->_contentView.accessibilityValue = [NSString stringWithUTF8String:text.characters()];
+            auto* content = controller->_contentView;
+            CGRect frame = [content convertRect:content.bounds toView:content.window];
+            // XCTest on iOS 12 reports the full window for UIKeyInput views.
+            // Include the actual viewport alongside the DOM's CSS coordinates.
+            NSData* data = [NSData dataWithBytes:text.characters() length:text.length()];
+            NSMutableDictionary* snapshot = [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:nil];
+            if (![snapshot isKindOfClass:NSMutableDictionary.class])
+                return;
+            snapshot[@"viewport"] = @[ @(frame.origin.x), @(frame.origin.y), @(frame.size.width) ];
+            NSData* payload = [NSJSONSerialization dataWithJSONObject:snapshot options:0 error:nil];
+            content.accessibilityLabel = [[NSString alloc] initWithData:payload encoding:NSUTF8StringEncoding];
         };
     }
-    _webView->on_frame_available = [weakSelf] {
+    _webView->on_frame_available = [weakSelf, testingInteraction] {
         VERIFY(NSThread.isMainThread);
         auto* controller = weakSelf;
-        if (controller)
+        if (controller) {
             [controller->_contentView frameAvailable];
+            if (testingInteraction)
+                controller->_contentView.requestInteractionSnapshot();
+        }
     };
     _webView->on_url_change = [weakSelf](auto const& url) {
         VERIFY(NSThread.isMainThread);
@@ -340,6 +348,9 @@ static void interaction_diagnostic_log(char const* format, ...)
             return;
         auto serialized = url.serialize().to_byte_string();
         interaction_diagnostic_log("load finish %s", serialized.characters());
+        // A navigation can finish without producing another changed frame.
+        if (testingInteraction)
+            controller->_contentView.requestInteractionSnapshot();
         if (!testingInteraction && !controller->_didInjectInteractionProbe && serialized.starts_with("about:interaction"sv)) {
             controller->_didInjectInteractionProbe = YES;
             interaction_diagnostic_log("injecting javascript probe");
@@ -374,7 +385,9 @@ static void interaction_diagnostic_log(char const* format, ...)
             [controller->_contentView resignFirstResponder];
     };
 
-    _locationField.text = testingInteraction ? @"about:interaction" : @"about:newtab";
+    _locationField.text = @"about:newtab";
+    if (testingInteraction)
+        _locationField.text = NSProcessInfo.processInfo.environment[@"LADYBIRD_INTERACTION_START_URL"] ?: @"about:interaction";
     [self loadLocation];
 }
 
