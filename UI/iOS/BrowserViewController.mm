@@ -376,7 +376,9 @@ static void interaction_diagnostic_log(char const* format, ...)
         if (controller)
             [controller updateNavigationButtons];
     };
-    _webView->on_finish_handling_mouse_event = [](auto const& event, auto result) {
+    _webView->on_finish_handling_mouse_event = [testingInteraction](auto const& event, auto result) {
+        if (!testingInteraction && event.type == Web::MouseEvent::Type::MouseWheel)
+            return;
         interaction_diagnostic_log("input ack id=%llu type=%u result=%u",
             static_cast<unsigned long long>(event.id), static_cast<unsigned>(event.type), static_cast<unsigned>(result));
     };
