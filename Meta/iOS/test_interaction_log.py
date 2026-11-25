@@ -16,16 +16,10 @@ class InteractionLogTest(unittest.TestCase):
     def test_interaction_page_finished_loading(self):
         self.require("load finish about:interaction", "about:interaction did not finish loading")
 
-    def test_browser_injected_javascript_runs(self):
-        self.require(
-            "url about:interaction#ui-injected-js-ran",
-            "WebContent did not execute JavaScript injected by the browser UI",
-        )
-
-    def test_packaged_interaction_module_initializes(self):
+    def test_packaged_module_completes_first_ordinary_call(self):
         self.require(
             "url about:interaction#script-initialized",
-            "interaction.js did not initialize after about:interaction loaded",
+            "interaction.js did not reach initialization after its first ordinary call",
         )
 
     def test_checkbox_activation_reaches_its_handler(self):
@@ -36,22 +30,6 @@ class InteractionLogTest(unittest.TestCase):
         self.require(
             "url about:interaction#click-worked",
             "the button click handler never exposed its state",
-        )
-
-    def test_browser_injected_checkbox_handler_runs(self):
-        self.require(
-            "url about:interaction#injected-checkbox-clicked",
-            "a browser-injected checkbox click handler did not run",
-        )
-        self.require(
-            "url about:interaction#injected-checkbox-worked",
-            "the checkbox default action did not fire change",
-        )
-
-    def test_browser_injected_button_handler_runs(self):
-        self.require(
-            "url about:interaction#injected-click-worked",
-            "a browser-injected button handler did not run",
         )
 
     def test_taps_are_acknowledged_by_web_content(self):

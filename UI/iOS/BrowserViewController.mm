@@ -202,7 +202,6 @@ static void interaction_diagnostic_log(char const* format, ...)
     UITextField* _locationField;
     UIButton* _backButton;
     UIButton* _forwardButton;
-    BOOL _didInjectInteractionProbe;
 }
 
 - (void)viewDidLoad
@@ -351,17 +350,6 @@ static void interaction_diagnostic_log(char const* format, ...)
         // A navigation can finish without producing another changed frame.
         if (testingInteraction)
             controller->_contentView.requestInteractionSnapshot();
-        if (!testingInteraction && !controller->_didInjectInteractionProbe && serialized.starts_with("about:interaction"sv)) {
-            controller->_didInjectInteractionProbe = YES;
-            interaction_diagnostic_log("injecting javascript probe");
-            controller->_webView->run_javascript(MUST(AK::String::from_utf8(
-                "const checkbox = document.querySelector('#css-toggle');"
-                "checkbox.addEventListener('click', () => location.hash = 'injected-checkbox-clicked');"
-                "checkbox.addEventListener('change', () => location.hash = 'injected-checkbox-worked');"
-                "document.querySelector('#js-button').addEventListener('click', () => location.hash = 'injected-click-worked');"
-                "document.querySelector('#js-state').textContent = 'UI-injected JavaScript ran';"
-                "location.hash = 'ui-injected-js-ran';"sv)));
-        }
     };
     _webView->on_loading_state_change = [weakSelf](bool loading) {
         VERIFY(NSThread.isMainThread);

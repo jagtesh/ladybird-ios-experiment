@@ -1,3 +1,10 @@
+// Exercise the first lazily compiled ordinary function before installing any handlers.
+function firstOrdinaryCall(value) {
+    return value + 1;
+}
+if (firstOrdinaryCall(41) !== 42)
+    throw new Error('First ordinary JavaScript call returned an unexpected value');
+
 document.documentElement.dataset.interactionStarted = 'true';
 const log = document.querySelector('#log');
 let sequence = 0;
