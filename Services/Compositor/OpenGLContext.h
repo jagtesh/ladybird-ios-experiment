@@ -51,7 +51,7 @@ public:
     void make_current();
 
     // Makes everything drawn so far visible to readers of the drawing buffer's surface.
-    void flush_drawing_buffer();
+    void flush_drawing_buffer(bool discard_depth_stencil = false);
     // Hands the drawing buffer over for compositing and moves the page onto another one, so drawing the next frame
     // cannot change the frame being composited.
     void present_drawing_buffer(bool preserve_drawing_buffer);
@@ -106,7 +106,7 @@ private:
 #endif
 #if defined(ENABLE_WEBGL_CPU_PAINTING_SURFACE)
     void allocate_cpu_painting_surface(ColorBuffer&);
-    void copy_default_framebuffer_to_cpu_painting_surface();
+    void copy_default_framebuffer_to_cpu_painting_surface(bool discard_depth_stencil);
 #endif
 };
 

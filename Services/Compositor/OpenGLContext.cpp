@@ -90,6 +90,7 @@ struct OpenGLContext::Impl {
     GLuint depth_buffer { 0 };
     EGLint texture_target { 0 };
     bool uses_cpu_painting_surface { false };
+    bool can_discard_framebuffer { false };
     Optional<bool> supports_copy_texture {};
 
     // A shared drawing buffer is composited straight from GPU memory, so presenting moves the default framebuffer
@@ -592,6 +593,8 @@ void OpenGLContext::allocate_cpu_painting_surface(ColorBuffer& color_buffer)
 
     eglMakeCurrent(m_impl->display, EGL_NO_SURFACE, EGL_NO_SURFACE, m_impl->context);
 
+    m_impl->can_discard_framebuffer = is_webgl2_or_has_enabled_extension("GL_EXT_discard_framebuffer"sv);
+
     glGenTextures(1, &color_buffer.texture);
     with_texture_bound(GL_TEXTURE_2D, color_buffer.texture, [&] {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -611,7 +614,7 @@ void OpenGLContext::allocate_cpu_painting_surface(ColorBuffer& color_buffer)
     });
 }
 
-void OpenGLContext::copy_default_framebuffer_to_cpu_painting_surface()
+void OpenGLContext::copy_default_framebuffer_to_cpu_painting_surface(bool discard_depth_stencil)
 {
     VERIFY(m_impl->uses_cpu_painting_surface);
     auto& color_buffer = m_impl->color_buffers[m_impl->drawing_color_buffer_index];
@@ -634,6 +637,20 @@ void OpenGLContext::copy_default_framebuffer_to_cpu_painting_surface()
         glGetIntegerv(GL_READ_BUFFER, &original_read_buffer);
 
     glBindFramebuffer(framebuffer_target, default_framebuffer());
+    if (discard_depth_stencil && m_impl->can_discard_framebuffer && m_impl->depth_buffer) {
+        // Only color is composited. Let tile-based GPUs end this pass without storing depth
+        // and stencil to memory when WebGL will clear them before the next draw.
+        GLenum attachments[2];
+        GLsizei count = 0;
+        if (m_drawing_buffer_options.depth)
+            attachments[count++] = GL_DEPTH_ATTACHMENT;
+        if (m_drawing_buffer_options.stencil)
+            attachments[count++] = GL_STENCIL_ATTACHMENT;
+        if (m_webgl_version == WebGLVersion::WebGL2)
+            glInvalidateFramebuffer(framebuffer_target, count, attachments);
+        else
+            glDiscardFramebufferEXT(framebuffer_target, count, attachments);
+    }
     if (m_webgl_version == WebGLVersion::WebGL2)
         glReadBuffer(GL_COLOR_ATTACHMENT0);
 
@@ -759,7 +776,7 @@ void OpenGLContext::make_current()
 #endif
 }
 
-void OpenGLContext::flush_drawing_buffer()
+void OpenGLContext::flush_drawing_buffer([[maybe_unused]] bool discard_depth_stencil)
 {
 #ifdef ENABLE_WEBGL
     make_current();
@@ -767,7 +784,7 @@ void OpenGLContext::flush_drawing_buffer()
 #    if defined(ENABLE_WEBGL_CPU_PAINTING_SURFACE)
     if (m_impl->uses_cpu_painting_surface) {
         // Reading pixels into client memory already waits for rendering to finish.
-        copy_default_framebuffer_to_cpu_painting_surface();
+        copy_default_framebuffer_to_cpu_painting_surface(discard_depth_stencil);
         return;
     }
 #    endif
@@ -785,7 +802,7 @@ void OpenGLContext::flush_drawing_buffer()
 void OpenGLContext::present_drawing_buffer([[maybe_unused]] bool preserve_drawing_buffer)
 {
 #ifdef ENABLE_WEBGL
-    flush_drawing_buffer();
+    flush_drawing_buffer(!preserve_drawing_buffer);
 
     auto presented_index = m_impl->drawing_color_buffer_index;
     m_impl->presented_color_buffer_index = presented_index;
