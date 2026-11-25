@@ -72,6 +72,9 @@ StackInfo::StackInfo()
     // NOTE: !! On MacOS, pthread_get_stackaddr_np gives the TOP of the stack, not the bottom!
     FlatPtr top_of_stack = (FlatPtr)pthread_get_stackaddr_np(pthread_self());
     m_size = (size_t)pthread_get_stacksize_np(pthread_self());
+    // On iOS, pthread reports the actual stack, including a custom stack
+    // requested by LC_MAIN. RLIMIT_STACK describes the default allocation.
+#    if defined(AK_OS_MACOS)
     // https://github.com/rust-lang/rust/issues/43347#issuecomment-316783599
     // https://developer.apple.com/library/archive/qa/qa1419/_index.html
     //
@@ -89,6 +92,7 @@ StackInfo::StackInfo()
             m_size = limit.rlim_cur;
         }
     }
+#    endif
     m_base = top_of_stack - m_size;
 #elif defined(AK_OS_OPENBSD)
     int rc;
