@@ -9,11 +9,10 @@ diff --git a/src/common/platform.h b/src/common/platform.h
 diff --git a/src/libANGLE/renderer/metal/mtl_utils.mm b/src/libANGLE/renderer/metal/mtl_utils.mm
 --- a/src/libANGLE/renderer/metal/mtl_utils.mm
 +++ b/src/libANGLE/renderer/metal/mtl_utils.mm
-@@ -11,3 +11,4 @@
- #include "libANGLE/renderer/metal/mtl_utils.h"
+@@ -13,2 +13,3 @@
 +#include "libANGLE/renderer/metal/ios12/AppleGPUFamily.h"
- 
  #include <Availability.h>
+ #include <TargetConditionals.h>
 @@ -1371,4 +1373,7 @@
  bool SupportsAppleGPUFamily(id<MTLDevice> device, uint8_t appleFamily)
  {
@@ -22,8 +21,7 @@ diff --git a/src/libANGLE/renderer/metal/mtl_utils.mm b/src/libANGLE/renderer/me
 +#else
      MTLGPUFamily family;
      switch (appleFamily)
-@@ -1404,3 +1409,4 @@
+@@ -1404,2 +1409,3 @@
      return [device supportsFamily:family];
 +#endif
  }
- 
