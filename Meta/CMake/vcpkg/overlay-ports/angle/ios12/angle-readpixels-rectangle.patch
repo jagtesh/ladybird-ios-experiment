@@ -1,7 +1,7 @@
 diff --git a/src/libANGLE/renderer/metal/FrameBufferMtl.mm b/src/libANGLE/renderer/metal/FrameBufferMtl.mm
 --- a/src/libANGLE/renderer/metal/FrameBufferMtl.mm
 +++ b/src/libANGLE/renderer/metal/FrameBufferMtl.mm
-@@ -1648,6 +1648,59 @@
+@@ -1648,6 +1648,68 @@
          contextMtl->flushCommandBuffer(mtl::WaitUntilFinished);
      }
 
@@ -10,7 +10,7 @@ diff --git a/src/libANGLE/renderer/metal/FrameBufferMtl.mm b/src/libANGLE/render
 +    // avoids repeating the synchronization and IOSurface locking for every scanline.
 +    constexpr int kMinimumReadbackRows = 16;
 +    constexpr size_t kMinimumReadbackBytes = 4 * 1024;
-+    constexpr size_t kMaximumReadbackBytes = 4 * 1024 * 1024;
++    constexpr size_t kReadbackScratchBudget = 4 * 1024 * 1024;
 +    constexpr size_t kRGBA8PixelBytes = 4;
 +    const bool nativeRGBA8 = readAngleFormat.id == angle::FormatID::R8G8B8A8_UNORM &&
 +                             texture->pixelFormat() == MTLPixelFormatRGBA8Unorm;
@@ -22,37 +22,46 @@ diff --git a/src/libANGLE/renderer/metal/FrameBufferMtl.mm b/src/libANGLE/render
 +        packPixelsParams.area.width == area.width && packPixelsParams.area.height == area.height &&
 +        texture->textureType() == MTLTextureType2D && texture->isCPUAccessible() &&
 +        texture->samples() == 1 && renderTarget->getLayerIndex() == 0 && area.width > 0 &&
-+        static_cast<size_t>(area.width) <= kMaximumReadbackBytes / kRGBA8PixelBytes &&
++        static_cast<size_t>(area.width) <= kReadbackScratchBudget / kRGBA8PixelBytes &&
 +        area.height >= kMinimumReadbackRows)
 +    {
 +        const size_t rowPitch = static_cast<size_t>(area.width) * kRGBA8PixelBytes;
 +        const size_t rows = static_cast<size_t>(area.height);
-+        // Bound the packed span too: PackPixels uses 32-bit row offset arithmetic.
-+        if (packPixelsParams.outputPitch >= rowPitch &&
-+            packPixelsParams.outputPitch <= kMaximumReadbackBytes / rows)
++        if (packPixelsParams.outputPitch >= rowPitch && rows * rowPitch >= kMinimumReadbackBytes)
 +        {
-+            const size_t copyBytes = rows * rowPitch;
-+            if (copyBytes >= kMinimumReadbackBytes)
++            if (nativeRGBA8 && !packPixelsParams.reverseRowOrder &&
++                packPixelsParams.outputPitch == rowPitch)
 +            {
-+                if (nativeRGBA8 && !packPixelsParams.reverseRowOrder &&
-+                    packPixelsParams.outputPitch == rowPitch)
++                // The client pointer includes pack skips and the clipped origin. No scratch is
++                // needed for a tight, unflipped RGBA read, regardless of the rectangle's size.
++                return mtl::ReadTexturePerSliceBytes(context, texture, rowPitch, area,
++                                                     renderTarget->getLevelIndex(), 0, pixels);
++            }
++
++            // Bound both the scratch allocation and PackPixels' 32-bit pitch arithmetic. A large
++            // view is a sequence of rectangular Metal reads, not a separate read for every row.
++            const size_t stripRows =
++                std::min(rows, kReadbackScratchBudget / packPixelsParams.outputPitch);
++            angle::MemoryBuffer readback;
++            if (stripRows > 0 && readback.resize(stripRows * rowPitch))
++            {
++                auto stripParams = packPixelsParams;
++                for (size_t first = 0; first < rows; first += stripRows)
 +                {
-+                    // The client pointer already includes pack skips and the clipped origin.
-+                    return mtl::ReadTexturePerSliceBytes(context, texture, rowPitch, area,
-+                                                         renderTarget->getLevelIndex(), 0, pixels);
-+                }
-+                // Use the usual conversion and packing for flipped or padded output. If the
-+                // optional rectangle doesn't fit in memory, keep the original row path.
-+                angle::MemoryBuffer readback;
-+                if (readback.resize(copyBytes))
-+                {
-+                    ANGLE_TRY(mtl::ReadTexturePerSliceBytes(context, texture, rowPitch, area,
++                    const size_t count = std::min(stripRows, rows - first);
++                    gl::Rectangle strip(area.x, area.y + static_cast<int>(first), area.width,
++                                        static_cast<int>(count));
++                    ANGLE_TRY(mtl::ReadTexturePerSliceBytes(context, texture, rowPitch, strip,
 +                                                            renderTarget->getLevelIndex(), 0,
 +                                                            readback.data()));
-+                    PackPixels(packPixelsParams, readAngleFormat, static_cast<int>(rowPitch),
-+                               readback.data(), pixels);
-+                    return angle::Result::Continue;
++                    // Reversing each strip also requires writing the strips in reverse order.
++                    const size_t dstFirst =
++                        stripParams.reverseRowOrder ? rows - first - count : first;
++                    stripParams.area.height = static_cast<int>(count);
++                    PackPixels(stripParams, readAngleFormat, static_cast<int>(rowPitch),
++                               readback.data(), pixels + dstFirst * stripParams.outputPitch);
 +                }
++                return angle::Result::Continue;
 +            }
 +        }
 +    }
