@@ -57,6 +57,13 @@ public:
         if (m_timer->is_active() && !refresh_rate_changed)
             return;
 
+        // WebGL replay or rasterization may have occupied the compositor through a display
+        // tick. Service that tick on the next event-loop turn instead of losing another interval.
+        auto latest_tick = *m_next_tick_time - frame_interval();
+        if (!refresh_rate_changed && m_last_delivered_tick.has_value() && latest_tick > *m_last_delivered_tick) {
+            m_timer->restart(AK::Duration::zero());
+            return;
+        }
         arm_timer(now);
     }
 
@@ -75,6 +82,7 @@ private:
         auto now = MonotonicTime::now();
         advance_next_tick_time_past(now);
         auto frame_time = *m_next_tick_time - frame_interval();
+        m_last_delivered_tick = frame_time;
         m_tick_callback(frame_time);
     }
 
@@ -109,6 +117,7 @@ private:
     double m_refresh_rate { 60.0 };
     RefPtr<Core::Timer> m_timer;
     Optional<MonotonicTime> m_next_tick_time;
+    Optional<MonotonicTime> m_last_delivered_tick;
 };
 
 #if defined(AK_OS_MACOS)
