@@ -13,6 +13,11 @@
 #include <time.h>
 #if defined(AK_OS_WINDOWS)
 #    include <AK/Windows.h>
+#elif defined(AK_OS_IOS)
+#    include <dispatch/dispatch.h>
+#    include <limits.h>
+#    include <stdlib.h>
+#    include <unistd.h>
 #endif
 
 namespace Main {
@@ -26,8 +31,48 @@ int return_code_for_errors()
 
 }
 
+#ifdef AK_OS_IOS
+static void exit_if_helper_was_reparented(void* context)
+{
+    auto expected_parent_pid = static_cast<pid_t>(reinterpret_cast<intptr_t>(context));
+    if (getppid() != expected_parent_pid)
+        _exit(0);
+}
+
+static void watch_helper_parent()
+{
+    auto* parent_value = getenv("LADYBIRD_HELPER_PARENT_PID");
+    if (!parent_value)
+        return;
+    char* end = nullptr;
+    auto parent = strtol(parent_value, &end, 10);
+    if (end == parent_value || *end != '\0' || parent <= 1 || parent > INT_MAX)
+        return;
+
+    auto* context = reinterpret_cast<void*>(static_cast<intptr_t>(parent));
+    exit_if_helper_was_reparented(context);
+
+    // The Mach connection normally winds down its helper on the main loop.
+    // Watch the Browser from a dispatch queue so a wedged main loop cannot
+    // keep a helper alive after the Browser is force-quit or killed by iOS.
+    auto source = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, static_cast<uintptr_t>(parent), DISPATCH_PROC_EXIT, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+    if (!source)
+        return;
+
+    dispatch_set_context(source, context);
+    dispatch_source_set_event_handler_f(source, [](void*) { _exit(0); });
+    // The Browser may have exited between getppid() and source registration.
+    dispatch_source_set_registration_handler_f(source, exit_if_helper_was_reparented);
+    // Keep the source alive until this helper exits.
+    dispatch_activate(source);
+}
+#endif
+
 int main(int argc, char** argv)
 {
+#ifdef AK_OS_IOS
+    watch_helper_parent();
+#endif
     tzset();
 
 #if defined(AK_OS_WINDOWS)

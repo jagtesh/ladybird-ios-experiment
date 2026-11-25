@@ -162,6 +162,10 @@ Vector<ByteString> Process::helper_process_environment(ProcessType type)
 #endif
     for (auto** variable = Core::Environment::raw_environ(); *variable; ++variable) {
         auto entry = Core::Environment::Entry::from_chars(*variable);
+#ifdef AK_OS_IOS
+        if (entry.name == "LADYBIRD_HELPER_PARENT_PID"sv)
+            continue;
+#endif
         auto is_allowed = allowed_names.contains_slow(entry.name) || any_of(allowed_prefixes, [&](auto prefix) { return entry.name.starts_with(prefix); });
         if (type == ProcessType::RequestServer) {
             is_allowed |= certificate_names.contains_slow(entry.name);
@@ -226,6 +230,9 @@ static void apply_helper_spawn_options([[maybe_unused]] ProcessType type, Core::
     spawn_options.new_process_group = true;
 #if defined(AK_OS_MACOS) || defined(AK_OS_IOS) || defined(AK_OS_LINUX)
     spawn_options.environment = Process::helper_process_environment(type);
+#    ifdef AK_OS_IOS
+    spawn_options.environment->append(ByteString::formatted("LADYBIRD_HELPER_PARENT_PID={}", getpid()));
+#    endif
 #endif
 
 #if !defined(AK_OS_WINDOWS)
