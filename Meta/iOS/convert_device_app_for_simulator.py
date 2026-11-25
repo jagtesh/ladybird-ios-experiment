@@ -68,6 +68,14 @@ def convert_info_plist(path: Path, simulator_sdk: str, root_bundle_id: str) -> N
 
     info["CFBundleSupportedPlatforms"] = ["iPhoneSimulator"]
     info["DTPlatformName"] = "iphonesimulator"
+    if info.get("CFBundleIdentifier") == root_bundle_id:
+        info["UIApplicationSceneManifest"] = {
+            "UIApplicationSupportsMultipleScenes": False,
+            "UISceneConfigurations": {"UIWindowSceneSessionRoleApplication": [{
+                "UISceneConfigurationName": "Browser",
+                "UISceneDelegateClassName": "LadybirdSimulatorSceneDelegate",
+            }]},
+        }
     info["DTSDKName"] = f"iphonesimulator{simulator_sdk}"
     # Ladybird's device package treats helper .apps as executable containers,
     # so their generated plists do not need identities. CoreSimulator's
@@ -147,7 +155,7 @@ def sign(path: Path) -> None:
 
 def clone_bundle(source: Path, destination: Path) -> None:
     if destination.exists():
-        shutil.rmtree(destination)
+        raise ConversionError(f"destination already exists: {destination}")
     destination.parent.mkdir(parents=True, exist_ok=True)
     # -c asks APFS for copy-on-write clones, keeping the 500+ MB Ladybird
     # bundle cheap while still allowing every Mach-O to be modified.

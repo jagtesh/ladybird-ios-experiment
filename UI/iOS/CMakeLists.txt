@@ -1,6 +1,7 @@
 configure_file(Info.plist.in "${CMAKE_CURRENT_BINARY_DIR}/Info.plist" @ONLY)
 
 add_executable(ladybird MACOSX_BUNDLE
+    Compatibility/Simulator/SceneDelegate.mm
     AppDelegate.mm
     BrowserViewController.mm
     IOSApplication.cpp
@@ -80,6 +81,7 @@ target_link_libraries(ladybird PRIVATE
 )
 
 set_source_files_properties(
+    Compatibility/Simulator/SceneDelegate.mm
     AppDelegate.mm
     BrowserViewController.mm
     IOSWebView.mm

@@ -32,6 +32,10 @@
 {
     (void)application;
     (void)launchOptions;
+    if ([NSBundle.mainBundle objectForInfoDictionaryKey:@"UIApplicationSceneManifest"]) {
+        [self startEventPump];
+        return YES;
+    }
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     self.window.rootViewController = [[LadybirdBrowserViewController alloc] init];
     [self.window makeKeyAndVisible];
