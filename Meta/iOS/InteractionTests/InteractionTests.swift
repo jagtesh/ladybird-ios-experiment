@@ -5,7 +5,7 @@ final class InteractionTests: XCTestCase {
         var initialized, checked, clicked, iframeClicked, submitted: Bool?
         var width: CGFloat?
         var checkbox, button, input, iframe: [CGFloat]?
-        var title, url: String?
+        var title, url, color: String?
     }
 
     func testInteraction() throws {
@@ -41,8 +41,11 @@ final class InteractionTests: XCTestCase {
             probe.coordinate(withNormalizedOffset: .zero).withOffset(offset).tap()
         }
         var state = try wait("Packaged module did not initialize before input") { $0.initialized == true }
+        XCTAssertEqual(state.checked, false)
+        XCTAssertEqual(state.color, "rgb(238, 238, 238)")
         try tap(state.checkbox, state)
         state = try wait("Checkbox default action failed") { $0.checked == true }
+        XCTAssertEqual(state.color, "rgb(88, 214, 141)", "Checked state did not activate the CSS highlight")
         try tap(state.button, state)
         state = try wait("Click handler did not repaint") { $0.clicked == true }
         try tap(state.iframe, state)

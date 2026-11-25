@@ -303,7 +303,8 @@ static void interaction_diagnostic_log(char const* format, ...)
                 return JSON.stringify({ initialized: document.documentElement.dataset.interactionInitialized === 'true',
                     checkbox: center(find('#css-toggle')), button: center(find('#js-button')), input: center(find('#test-input')),
                     iframe: center(button, box.x + iframe.clientLeft, box.y + iframe.clientTop),
-                    checked: find('#css-toggle').checked, clicked: find('#js-state').classList.contains('active'),
+                    checked: find('#css-toggle').checked, color: getComputedStyle(find('#css-state')).backgroundColor,
+                    clicked: find('#js-state').classList.contains('active'),
                     iframeClicked: button?.textContent === 'iframe click worked',
                     submitted: find('#log').textContent.includes('submit: q=bird'), width: innerWidth });
             })())JS"sv)));
