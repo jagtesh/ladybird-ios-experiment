@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebGL presentation regression</title>
+<style>
+html, body, canvas { margin: 0; width: 100%; height: 100%; overflow: hidden; display: block; }
+canvas { image-rendering: pixelated; }
+</style>
+<canvas width="10" height="1"></canvas>
+<script>
+(function () {
+    'use strict';
+    function report(result) {
+        var request = new XMLHttpRequest();
+        request.open('POST', '/result');
+        request.send(JSON.stringify(result));
+    }
+    var canvas = document.querySelector('canvas');
+    var gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false });
+    if (!gl) return report({ error: 'WebGL 1 context unavailable' });
+
+    // Two calibration stripes enclose an eight-bit Gray code. Exactly one of the eight stripes changes
+    // per frame. The DOM stays static, so only a WebGL canvas invalidation can present these updates.
+    gl.enable(gl.SCISSOR_TEST);
+    function stripe(x, high) {
+        gl.scissor(x, 0, 1, 1);
+        if (high) gl.clearColor(0.1, 0.38, 0.73, 1);
+        else gl.clearColor(0.05, 0.15, 0.31, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    var frames = 0;
+    var started;
+    function draw(now) {
+        if (started === undefined) started = now;
+        var id = frames++ % 256;
+        var gray = id ^ (id >> 1);
+        stripe(0, false);
+        for (var bit = 0; bit < 8; ++bit) stripe(1 + bit, (gray >> bit) & 1);
+        stripe(9, true);
+        if (now - started < 8000) requestAnimationFrame(draw);
+        else report({ frames: frames, elapsedMs: now - started, glError: gl.getError() });
+    }
+    setTimeout(function () { requestAnimationFrame(draw); }, 750);
+}());
+</script>
