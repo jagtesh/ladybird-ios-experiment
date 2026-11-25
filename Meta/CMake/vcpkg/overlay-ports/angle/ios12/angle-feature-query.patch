@@ -1,0 +1,29 @@
+diff --git a/src/common/platform.h b/src/common/platform.h
+--- a/src/common/platform.h
++++ b/src/common/platform.h
+@@ -149,3 +149,3 @@
+-#            if __IPHONE_OS_VERSION_MAX_ALLOWED < 170000
++#            if __IPHONE_OS_VERSION_MAX_ALLOWED < 170000 && __IPHONE_OS_VERSION_MAX_ALLOWED != 120400
+ #                error iOS 17 SDK or newer is required.
+ #            endif
+diff --git a/src/libANGLE/renderer/metal/mtl_utils.mm b/src/libANGLE/renderer/metal/mtl_utils.mm
+--- a/src/libANGLE/renderer/metal/mtl_utils.mm
++++ b/src/libANGLE/renderer/metal/mtl_utils.mm
+@@ -11,3 +11,4 @@
+ #include "libANGLE/renderer/metal/mtl_utils.h"
++#include "libANGLE/renderer/metal/ios12/AppleGPUFamily.h"
+ 
+ #include <Availability.h>
+@@ -1371,4 +1373,7 @@
+ bool SupportsAppleGPUFamily(id<MTLDevice> device, uint8_t appleFamily)
+ {
++#if __IPHONE_OS_VERSION_MAX_ALLOWED == 120400
++    return supportsAppleGPUFamilyOnIOS12(device, appleFamily);
++#else
+     MTLGPUFamily family;
+     switch (appleFamily)
+@@ -1404,3 +1409,4 @@
+     return [device supportsFamily:family];
++#endif
+ }
+ 

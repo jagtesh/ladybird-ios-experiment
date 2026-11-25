@@ -60,18 +60,18 @@ vcpkg targets, dependency work, CMake objects and Cargo output in
 `Build/ios-sdk12/`. The working comparison build lives in `Build/ios-release/`.
 Keep the source commit, fixtures and package features matched for a device A/B.
 
-The full 12.4 build currently stops at ANGLE `chromium_7258#2`, commit
-`d9fc4a372074b1079c193c422fc4a180e79b6636`. Both configurations use
-`angle[core,metal]`, `USE_METAL=ON` and minimum iOS 12.0. The working archive
-contains `rx::DisplayMtl::initialize`. With the 12.4 sysroot, ANGLE's
-`src/common/platform.h:150` emits `iOS 17 SDK or newer is required.`
-Its Metal backend uses `MTLGPUFamily` and `-[MTLDevice supportsFamily:]`
-in `src/libANGLE/renderer/metal/mtl_utils.mm`, outside an SDK-version guard.
-Those declarations are absent from the 12.4 Metal headers.
+Both configurations use ANGLE `chromium_7258#2` with Metal and minimum iOS
+12.0. The pinned upstream source requires SDK 17. The isolated 12.4 triplet
+applies a backport that queries Apple families 1 through 5 via each family's
+first Metal feature set on the device. Unknown families return false.
+`sdk12-metal-probe` verifies the mapping and the responses with a test double.
 
-A strict old-SDK build requires a Metal backend port, beginning with the GPU
-family capability queries and checking shader and presentation behavior on
-the A7. A narrower experiment can keep the existing ANGLE archive identical
+The strict 12.4 build now reaches the texture implementation. The SDK lacks
+`MTLTextureSwizzleChannels` and `MTLTextureSwizzle` used in
+`mtl_resources.h` and `mtl_utils.h`. The backend also creates texture views
+with a swizzle descriptor. A further port needs to preserve sampled channel
+ordering, exercise ANGLE's fallback format paths and verify the resulting
+pixels on the A7. A narrower experiment can keep the existing ANGLE archive identical
 in both variants, vary the SDK of one suspect component, and compare the same
 interaction trace on the iPad. Label that experiment mixed-SDK and record the
 reused archive and its build provenance. The strict build stops on the first

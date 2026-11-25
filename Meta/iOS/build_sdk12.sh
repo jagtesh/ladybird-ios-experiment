@@ -12,6 +12,9 @@ xcrun clang++ -std=c++23 -target arm64-apple-ios12.0 -mcpu=apple-a7 \
     -isysroot "$LADYBIRD_IOS_SDK" -isystem "$LADYBIRD_IOS_CXX_HEADERS" \
     Meta/iOS/sdk12_probe.cpp -o "$out/sdk12-probe"
 xcrun vtool -show-build "$out/sdk12-probe"
+xcrun clang++ -std=c++17 -fobjc-arc -target arm64-apple-ios12.0 -mcpu=apple-a7 \
+    -isysroot "$LADYBIRD_IOS_SDK" -I"$repo" -framework Foundation -framework Metal \
+    Meta/iOS/sdk12_metal_probe.mm -o "$out/sdk12-metal-probe"
 case "${1:-build}" in
     probe) exit 0 ;;
     build) ;;
