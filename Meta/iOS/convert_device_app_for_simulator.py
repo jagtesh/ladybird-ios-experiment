@@ -13,6 +13,7 @@ https://github.com/unixzii/SimRun/blob/main/src/host/simrund/apps/devicebuild.m
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import plistlib
@@ -56,7 +57,31 @@ def is_macho(path: Path) -> bool:
         return False
 
 
-def convert_info_plist(path: Path, simulator_sdk: str, root_bundle_id: str) -> None:
+def bundle_fingerprint(bundle: Path, simulator_sdk: str) -> str:
+    """Identify the exact input bundle and converter (even after an in-place rebuild)."""
+    if not (bundle / "Info.plist").is_file():
+        raise ConversionError(f"missing app Info.plist: {bundle}")
+    digest = hashlib.sha256()
+    digest.update(hashlib.sha256(Path(__file__).read_bytes()).digest())
+    digest.update(simulator_sdk.encode() + b"\0")
+    for path in sorted(bundle.rglob("*")):
+        mode = path.lstat().st_mode
+        digest.update(os.fsencode(path.relative_to(bundle)) + b"\0")
+        digest.update(mode.to_bytes(4, "big"))
+        if stat.S_ISREG(mode):
+            file_digest = hashlib.sha256()
+            with path.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    file_digest.update(chunk)
+            digest.update(file_digest.digest())
+        elif stat.S_ISLNK(mode):
+            digest.update(os.fsencode(os.readlink(path)) + b"\0")
+        elif not stat.S_ISDIR(mode):
+            raise ConversionError(f"unsupported bundle entry: {path}")
+    return digest.hexdigest()
+
+
+def convert_info_plist(path: Path, simulator_sdk: str, root_bundle_id: str, fingerprint: str) -> None:
     try:
         with path.open("rb") as file:
             info = plistlib.load(file)
@@ -69,6 +94,7 @@ def convert_info_plist(path: Path, simulator_sdk: str, root_bundle_id: str) -> N
     info["CFBundleSupportedPlatforms"] = ["iPhoneSimulator"]
     info["DTPlatformName"] = "iphonesimulator"
     if info.get("CFBundleIdentifier") == root_bundle_id:
+        info["LadybirdSimulatorSourceFingerprint"] = fingerprint
         info["UIApplicationSceneManifest"] = {
             "UIApplicationSupportsMultipleScenes": False,
             "UISceneConfigurations": {"UIWindowSceneSessionRoleApplication": [{
@@ -177,11 +203,11 @@ def convert(source: Path, destination: Path) -> tuple[int, int]:
         raise ConversionError("the app has no bundle identifier")
 
     clone_bundle(source, destination)
-    shutil.rmtree(destination / "Watch", ignore_errors=True)
-
     simulator_sdk = run(
         "xcrun", "--sdk", "iphonesimulator", "--show-sdk-version", capture_output=True
     ).stdout.strip()
+    fingerprint = bundle_fingerprint(destination, simulator_sdk)
+    shutil.rmtree(destination / "Watch", ignore_errors=True)
     bundles = [destination]
     machos: list[Path] = []
     converted = 0
@@ -196,7 +222,7 @@ def convert(source: Path, destination: Path) -> tuple[int, int]:
             bundles.append(path)
             continue
         if path.name == "Info.plist" and path.is_file():
-            convert_info_plist(path, simulator_sdk, root_bundle_id)
+            convert_info_plist(path, simulator_sdk, root_bundle_id, fingerprint)
             continue
         if is_macho(path):
             machos.append(path)
@@ -217,9 +243,18 @@ def convert(source: Path, destination: Path) -> tuple[int, int]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("device_app", type=Path)
-    parser.add_argument("simulator_app", type=Path)
+    parser.add_argument("simulator_app", type=Path, nargs="?")
+    parser.add_argument("--fingerprint", action="store_true", help="print the simulator conversion cache key")
     arguments = parser.parse_args()
     try:
+        if arguments.fingerprint:
+            if arguments.simulator_app:
+                parser.error("--fingerprint takes only the input app")
+            sdk = run("xcrun", "--sdk", "iphonesimulator", "--show-sdk-version", capture_output=True)
+            print(bundle_fingerprint(arguments.device_app, sdk.stdout.strip()))
+            return 0
+        if arguments.simulator_app is None:
+            parser.error("conversion requires a destination")
         converted, inspected = convert(arguments.device_app, arguments.simulator_app)
     except (ConversionError, subprocess.CalledProcessError) as error:
         print(f"conversion failed: {error}", file=sys.stderr)
