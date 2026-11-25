@@ -342,8 +342,15 @@ sk_sp<SkImage> DisplayListRasterCache::repeated_tile_raster(u64 tile_key, Gfx::I
 
 void DisplayListRasterCache::add_repeated_tile_raster(u64 tile_key, Gfx::IntSize tile_size, RefPtr<Gfx::SkiaBackendContext> const& skia_backend_context, sk_sp<SkImage> image)
 {
+#ifdef AK_OS_IOS
+    // Leave room for the front buffers and the active raster working set on iOS devices.
+    constexpr size_t max_repeated_tile_raster_bytes = 12 * MiB;
+#else
     constexpr size_t max_repeated_tile_raster_bytes = 64 * MiB;
+#endif
     auto raster = make<RepeatedTileRaster>(tile_size, skia_backend_context, move(image));
+    if (raster->byte_size() > max_repeated_tile_raster_bytes)
+        return;
     if (m_repeated_tile_raster_bytes + raster->byte_size() > max_repeated_tile_raster_bytes) {
         m_repeated_tile_rasters.clear();
         m_repeated_tile_raster_bytes = 0;
@@ -400,7 +407,11 @@ bool DisplayListRasterCache::reserve_vector_image_raster(DisplayListResourceId i
     // caching this raster instead of evicting hot entries, so an oversized page degrades to direct replay for
     // the overflow instead of thrashing the whole cache. Additions are rare by design, so the total is simply
     // recomputed here instead of being tracked incrementally.
+#ifdef AK_OS_IOS
+    constexpr size_t max_vector_image_raster_cache_bytes = 32 * MiB;
+#else
     constexpr size_t max_vector_image_raster_cache_bytes = 512 * MiB;
+#endif
     auto raster_bytes = static_cast<size_t>(rect_in_recorded_space.width()) * rect_in_recorded_space.height() * 4;
     auto total_bytes = raster_bytes + m_vector_image_raster_cache_reserved_bytes;
     for (auto const& it : m_vector_image_rasters)
