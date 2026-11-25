@@ -12,22 +12,42 @@ replace the requested output package.
 
 ### Monterey VM and iOS 12.4
 
-Run `Meta/iOS/test_monterey.py` on the host. It builds an x86_64 Simulator
-bundle, starts the existing `ladybird-monterey` Tart VM when needed, and uses
-its Xcode 14.2 installation to install and launch Ladybird on the iOS 12.4
-simulator named `Ladybird iPad 12.4`. The interaction test taps the installed
-browser and checks its DOM state, local redirect and module trace.
+On an Apple-silicon Mac, download `Xcode_14.2.xip` (build 14C18) using
+your signed-in [Apple Developer downloads](https://developer.apple.com/download/all/?q=Xcode%2014.2).
+Save the archive in `~/Downloads` or pass its path to the setup script. A
+fresh VM import downloads about 18 GB and temporarily caches the expanded base.
+Allow about 60 GiB of free host space for provisioning plus space for the host
+Ladybird build. The guest uses an 80 GB sparse disk.
 
-The guest requires Remote Login, Rosetta, and the iOS 12.4 runtime. The runner
-uses your existing SSH authentication as guest user `admin`. For password
-authentication in zsh, enter the guest password once for the shell session:
+From the Ladybird checkout, in zsh:
 
 ```sh
-read -rs 'LADYBIRD_VM_PASSWORD?Guest password: '; echo
+read -rs 'LADYBIRD_VM_PASSWORD?Monterey guest password: '; echo
 export LADYBIRD_VM_PASSWORD
+Meta/iOS/setup_monterey.sh ~/Downloads/Xcode_14.2.xip
+export PATH="$PATH:$HOME/.local/bin"
 Meta/iOS/test_monterey.py
 unset LADYBIRD_VM_PASSWORD
 ```
+
+The published Cirrus Labs base uses guest account `admin` with password
+`admin`. The scripts also support configured SSH key authentication when
+`LADYBIRD_VM_PASSWORD` is unset. Setup installs the signed Tart app in
+`~/Applications` and links the CLI in `~/.local/bin` if Tart is absent. It
+imports the pinned Monterey 12.5.1 image with Tart 2.20, grows the new disk,
+starts the guest, and uses SSH to install Xcode, accept its license and finish
+first launch. It then installs Rosetta with its license accepted, installs
+Apple's signed iOS 12.4 simulator runtime, and creates and boots an iPad Air 2
+named `Ladybird iPad 12.4`. A rerun reuses existing components and verifies
+the booted runtime. A differently versioned Xcode in the guest requires the
+operator to resolve the conflict. `LADYBIRD_VM_NAME` selects the provisioned
+VM when a second named environment is needed.
+
+The host test command builds an x86_64 simulator bundle, uploads it to the VM,
+installs and launches the actual browser, then runs XCUITest. Separate tests
+cover CSS state, JavaScript clicks and an iframe, keyboard submission, and a
+real HTTP redirect served by the guest. Inspect `result.json` for per-test
+verdicts. Any failed assertion makes the overall command exit nonzero.
 
 The host build requires the pinned Rust toolchain's `x86_64-apple-ios`
 standard library, a configured vcpkg checkout and the host simulator SDK.
