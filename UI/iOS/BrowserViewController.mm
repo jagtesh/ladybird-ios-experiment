@@ -246,9 +246,11 @@ static UIColor* chrome_color(unsigned rgb)
 static UIImage* toolbar_image(ToolbarIcon icon)
 {
     bool menu = icon == ToolbarIcon::LadybirdMenu;
-    auto size = menu ? CGSizeMake(46, 26) : CGSizeMake(16, 16);
+    CGFloat scale = menu ? 1.25 : 1.75;
+    auto size = menu ? CGSizeMake(46 * scale, 26 * scale) : CGSizeMake(16 * scale, 16 * scale);
     auto* renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size];
-    auto* image = [renderer imageWithActions:^(UIGraphicsImageRendererContext*) {
+    auto* image = [renderer imageWithActions:^(UIGraphicsImageRendererContext* context) {
+        CGContextScaleCTM(context.CGContext, scale, scale);
         auto* path = [UIBezierPath bezierPath];
         path.lineWidth = 1.5;
         path.lineCapStyle = kCGLineCapRound;
@@ -321,8 +323,8 @@ static UIImage* toolbar_image(ToolbarIcon icon)
     button.tintColor = chrome_color(0x3a3a40);
     button.accessibilityLabel = label;
     [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
-    [button.widthAnchor constraintEqualToConstant:icon == ToolbarIcon::LadybirdMenu ? 50 : 44].active = YES;
-    [button.heightAnchor constraintEqualToConstant:44].active = YES;
+    [button.widthAnchor constraintEqualToConstant:icon == ToolbarIcon::LadybirdMenu ? 68 : 56].active = YES;
+    [button.heightAnchor constraintEqualToConstant:56].active = YES;
     return button;
 }
 
@@ -363,7 +365,7 @@ static UIImage* toolbar_image(ToolbarIcon icon)
     _locationField.layer.cornerRadius = 7;
     _locationField.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 10, 1)];
     _locationField.leftViewMode = UITextFieldViewModeAlways;
-    [_locationField.heightAnchor constraintEqualToConstant:32].active = YES;
+    [_locationField.heightAnchor constraintEqualToConstant:44].active = YES;
     _locationField.autocapitalizationType = UITextAutocapitalizationTypeNone;
     _locationField.autocorrectionType = UITextAutocorrectionTypeNo;
     _locationField.clearButtonMode = UITextFieldViewModeWhileEditing;
