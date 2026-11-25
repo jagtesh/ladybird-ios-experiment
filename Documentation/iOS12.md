@@ -155,7 +155,7 @@ jailbreak installation and its data.
 
 ```sh
 security find-identity -v -p codesigning
-python3 Meta/iOS/package_sideload.py \
+Meta/iOS/run_ipad.sh device \
     --app Build/ios-release/bin/LadybirdBrowser.app \
     --profile /path/to/development.mobileprovision \
     --udid "$IPAD_UDID" --identity "$CERTIFICATE_SHA1" \
@@ -163,9 +163,11 @@ python3 Meta/iOS/package_sideload.py \
 ```
 
 The default bundle ID is `org.ladybird.Ladybird.Dev`. Supply `--bundle-id`
-if your profile authorizes a different development ID. Packaging does not
-modify the source app or contact the iPad. For one authorized USB install of
-the resulting IPA, use the device's ordinary installation service.
+if your profile authorizes a different development ID. The command packages
+without modifying the source app, then performs one authorized USB install
+through the device's ordinary installation service. Use
+`python3 Meta/iOS/package_sideload.py` with the same arguments to package
+without contacting the iPad. To install an already packaged IPA once:
 
 ```sh
 python3 Meta/iOS/run_with_timeout.py 180 -- \
@@ -331,10 +333,10 @@ identity and a new release number:
 
 ```sh
 idevice_id -l
-Meta/iOS/run_ipad.sh device --udid "$IPAD_UDID" --identity "$IPAD_SSH_KEY" --release "$RELEASE"
+Meta/iOS/run_ipad.sh jailbreak-deb --udid "$IPAD_UDID" --identity "$IPAD_SSH_KEY" --release "$RELEASE"
 ```
 
-The device run builds the browser and helpers, signs and validates a package,
+The jailbreak run builds the browser and helpers, signs and validates a package,
 compares SHA-256 after transfer, installs once, checks the installed version
 and opens the app by bundle ID. Its launch smoke test requires a fresh
 `about:newtab` load, an accepted frame, and live browser and renderer

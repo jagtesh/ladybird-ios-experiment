@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a normally provisioned development IPA for an iOS 12 iPad, without installing it."""
+"""Create a normally provisioned development IPA for an iOS 12 iPad, with optional USB installation."""
 
 import argparse
 from datetime import datetime, timezone
@@ -10,6 +10,7 @@ import plistlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
@@ -91,6 +92,7 @@ def main():
     parser.add_argument("--identity", required=True, help="40-digit signing certificate SHA-1")
     parser.add_argument("--bundle-id", default="org.ladybird.Ladybird.Dev")
     parser.add_argument("--output", type=Path, required=True, help="new destination .ipa")
+    parser.add_argument("--install", action="store_true", help="install once over USB using the ordinary installation service")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-fA-F0-9]{40}", args.identity):
         parser.error("--identity must be the certificate SHA-1 from security find-identity")
@@ -107,8 +109,15 @@ def main():
         package(app, args.profile.resolve(), args.udid, args.identity.upper(), args.bundle_id, output)
     except (KeyError, ValueError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
-    print(output)
+    print(output, flush=True)
+    if args.install:
+        result = subprocess.run([
+            sys.executable, HERE / "run_with_timeout.py", "180", "--",
+            "ideviceinstaller", "-u", args.udid, "install", output,
+        ])
+        return result.returncode
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Entry point for the two iPad build and deployment workflows.
+# Entry point for iPad build and deployment workflows.
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 case "${1:-}" in
@@ -10,11 +10,16 @@ case "${1:-}" in
         ;;
     device)
         shift
+        exec python3 "$here/package_sideload.py" --install "$@"
+        ;;
+    jailbreak-deb)
+        shift
         exec "$here/deploy_ipad.py" "$@"
         ;;
     *)
         echo "Usage: $0 simulator [--udid SIMULATOR_UDID] [--app SIMULATOR_APP]" >&2
-        echo "       $0 device --udid DEVICE_UDID --identity SSH_KEY --release NUMBER" >&2
+        echo "       $0 device --app DEVICE_APP --profile MOBILEPROVISION --udid DEVICE_UDID --identity CERTIFICATE_SHA1 --output IPA" >&2
+        echo "       $0 jailbreak-deb --udid DEVICE_UDID --identity SSH_KEY --release NUMBER" >&2
         test "${1:-}" = --help && exit 0
         exit 2
         ;;
