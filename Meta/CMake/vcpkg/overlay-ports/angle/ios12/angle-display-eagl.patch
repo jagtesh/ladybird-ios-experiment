@@ -1,5 +1,5 @@
 diff --git a/src/libANGLE/Display.cpp b/src/libANGLE/Display.cpp
-index 892e288..400f25d 100644
+index 892e288..1533789 100644
 --- a/src/libANGLE/Display.cpp
 +++ b/src/libANGLE/Display.cpp
 @@ -56,6 +56,8 @@
@@ -11,16 +11,19 @@ index 892e288..400f25d 100644
  #    elif ANGLE_ENABLE_CGL
  #        include "libANGLE/renderer/gl/cgl/DisplayCGL.h"
  #    elif defined(ANGLE_PLATFORM_LINUX) || defined(ANGLE_PLATFORM_BSD)
-@@ -336,7 +338,7 @@ EGLAttrib GetDisplayTypeFromEnvironment()
+@@ -335,8 +337,10 @@ EGLAttrib GetDisplayTypeFromEnvironment()
+     return EGL_PLATFORM_ANGLE_TYPE_D3D9_ANGLE;
  #elif defined(ANGLE_ENABLE_VULKAN) && defined(ANGLE_PLATFORM_ANDROID)
      return EGL_PLATFORM_ANGLE_TYPE_VULKAN_ANGLE;
++#elif defined(ANGLE_ENABLE_EAGL) && defined(ANGLE_ENABLE_METAL)
++    return EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE;
  #elif defined(ANGLE_ENABLE_OPENGL)
 -#    if defined(ANGLE_PLATFORM_ANDROID) || defined(ANGLE_USE_GBM)
 +#    if defined(ANGLE_PLATFORM_ANDROID) || defined(ANGLE_USE_GBM) || defined(ANGLE_ENABLE_EAGL)
      return EGL_PLATFORM_ANGLE_TYPE_OPENGLES_ANGLE;
  #    else
      return EGL_PLATFORM_ANGLE_TYPE_OPENGL_ANGLE;
-@@ -418,6 +420,9 @@ rx::DisplayImpl *CreateDisplayFromAttribs(EGLAttrib displayType,
+@@ -418,6 +422,9 @@ rx::DisplayImpl *CreateDisplayFromAttribs(EGLAttrib displayType,
              impl = new rx::DisplayWGL(state);
              break;
  
@@ -30,7 +33,7 @@ index 892e288..400f25d 100644
  #    elif ANGLE_ENABLE_CGL
              impl = new rx::DisplayCGL(state);
              break;
-@@ -471,7 +476,9 @@ rx::DisplayImpl *CreateDisplayFromAttribs(EGLAttrib displayType,
+@@ -471,7 +478,9 @@ rx::DisplayImpl *CreateDisplayFromAttribs(EGLAttrib displayType,
  
          case EGL_PLATFORM_ANGLE_TYPE_OPENGLES_ANGLE:
  #if defined(ANGLE_ENABLE_OPENGL)
