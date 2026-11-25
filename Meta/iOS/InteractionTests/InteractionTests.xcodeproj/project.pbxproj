@@ -14,7 +14,7 @@
   000000000000000000000002 = {isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000010; buildPhases = (000000000000000000000008); buildRules = (); dependencies = (); name = InteractionTests; productName = InteractionTests; productReference = 000000000000000000000006; productType = "com.apple.product-type.bundle.ui-testing"; };
   000000000000000000000009 = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000011); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
   000000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000012); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
-  000000000000000000000011 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = iphonesimulator; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0;}; name = Debug; };
+  000000000000000000000011 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = iphonesimulator; IPHONEOS_DEPLOYMENT_TARGET = 12.0; SWIFT_VERSION = 5.0;}; name = Debug; };
   000000000000000000000012 = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = org.ladybird.InteractionTests; PRODUCT_NAME = InteractionTests; TARGETED_DEVICE_FAMILY = 2; SUPPORTED_PLATFORMS = iphonesimulator;}; name = Debug; };
  };
  rootObject = 000000000000000000000001;
