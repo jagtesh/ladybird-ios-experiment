@@ -127,20 +127,24 @@ def main():
                             raise
                         time.sleep(2)
 
-            devices = json.loads(guest("select simulator", "xcrun simctl list devices --json", capture=True))
+            # After a guest restart, the Intel runtime can appear unavailable until
+            # CoreSimulator is first queried from an x86_64 process under Rosetta.
+            simctl = 'arch -x86_64 "$(xcrun -f simctl)"'
+            guest("refresh Intel simulator runtimes", f"{simctl} list runtimes")
+            devices = json.loads(guest("select simulator", f"{simctl} list devices --json", capture=True))
             candidates = [d for d in devices["devices"].get(RUNTIME, []) if d.get("isAvailable") and
                           (d["udid"] == args.udid if args.udid else d["name"] == "Ladybird iPad 12.4")]
             if len(candidates) != 1:
                 raise ValueError("expected one available iOS 12.4 iPad; select it with --udid")
             sim = str(uuid.UUID(candidates[0]["udid"])).upper()
             metadata["udid"] = candidates[0]["udid"]
-            guest("boot simulator", f"xcrun simctl bootstatus {sim} -b", 240)
+            guest("boot simulator", f"{simctl} bootstatus {sim} -b", 240)
             guest("prepare guest", f"mkdir -p {cache}/tests {remote_dir}/results")
             try:
                 sync("upload app", str(app) + "/", f"{target}:{cache}/LadybirdBrowser.app/", mirror=True)
                 sync("upload tests", str(HERE) + "/", f"{target}:{cache}/tests/", mirror=True)
-                guest("install", f"xcrun simctl install {sim} {cache}/LadybirdBrowser.app", 240)
-                guest("launch", f"xcrun simctl launch --terminate-running-process {sim} {APP_ID}", 60)
+                guest("install", f"{simctl} install {sim} {cache}/LadybirdBrowser.app", 240)
+                guest("launch", f"{simctl} launch --terminate-running-process {sim} {APP_ID}", 60)
                 guest("test", f"python3 {cache}/tests/test_installed_simulator.py {sim} "
                       f"{remote_dir}/results --derived-data {cache}/DerivedData", 600)
                 metadata["passed"] = True
