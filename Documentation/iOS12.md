@@ -159,7 +159,7 @@ Meta/iOS/run_ipad.sh device \
     --app Build/ios-release/bin/LadybirdBrowser.app \
     --profile /path/to/development.mobileprovision \
     --udid "$IPAD_UDID" --identity "$CERTIFICATE_SHA1" \
-    --output Build/LadybirdDev.ipa
+    --release 31 --output Build/LadybirdDev-r31.ipa
 ```
 
 The default bundle ID is `org.ladybird.Ladybird.Dev`. Supply `--bundle-id`
@@ -171,10 +171,12 @@ without contacting the iPad. To install an already packaged IPA once:
 
 ```sh
 python3 Meta/iOS/run_with_timeout.py 180 -- \
-    ideviceinstaller -u "$IPAD_UDID" install Build/LadybirdDev.ipa
+    ideviceinstaller -u "$IPAD_UDID" install Build/LadybirdDev-r31.ipa
 ```
 
-Open **Ladybird Dev** on the iPad to test startup. A valid signature or
+With `--release 31`, the Home Screen label is **Ladybird r31** and the
+bundle version is `31`. Omit the flag to leave the source bundle version
+unchanged and use the **Ladybird Dev** label. Open the app to test startup. A valid signature or
 successful install does not mean the browser works in the normal iOS sandbox.
 This build still needs to start embedded services such as WebContent as child
 processes. The development IPA neither grants jailbreak entitlements nor

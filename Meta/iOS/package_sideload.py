@@ -38,7 +38,16 @@ def profile_entitlements(profile, udid, identity, bundle_id):
     }
 
 
-def package(app, profile_path, udid, identity, bundle_id, output):
+def brand_app(info, bundle_id, release):
+    info["CFBundleIdentifier"] = bundle_id
+    if release is None:
+        info["CFBundleDisplayName"] = "Ladybird Dev"
+    else:
+        info["CFBundleDisplayName"] = f"Ladybird r{release}"
+        info["CFBundleVersion"] = str(release)
+
+
+def package(app, profile_path, udid, identity, bundle_id, output, release):
     profile = plistlib.loads(subprocess.check_output(
         ["/usr/bin/security", "cms", "-D", "-i", profile_path], timeout=30
     ))
@@ -57,8 +66,7 @@ def package(app, profile_path, udid, identity, bundle_id, output):
         shutil.copytree(app, staged, symlinks=True)
         info_path = staged / "Info.plist"
         info = plistlib.loads(info_path.read_bytes())
-        info["CFBundleIdentifier"] = bundle_id
-        info["CFBundleDisplayName"] = "Ladybird Dev"
+        brand_app(info, bundle_id, release)
         info_path.write_bytes(plistlib.dumps(info))
         shutil.copyfile(profile_path, staged / "embedded.mobileprovision")
         entitlement_path = temp / "entitlements.plist"
@@ -91,9 +99,12 @@ def main():
     parser.add_argument("--udid", required=True, help="target iPad UDID listed by the profile")
     parser.add_argument("--identity", required=True, help="40-digit signing certificate SHA-1")
     parser.add_argument("--bundle-id", default="org.ladybird.Ladybird.Dev")
+    parser.add_argument("--release", type=int, help="positive release number shown on the Home Screen")
     parser.add_argument("--output", type=Path, required=True, help="new destination .ipa")
     parser.add_argument("--install", action="store_true", help="install once over USB using the ordinary installation service")
     args = parser.parse_args()
+    if args.release is not None and args.release < 1:
+        parser.error("--release must be positive")
     if not re.fullmatch(r"[a-fA-F0-9]{40}", args.identity):
         parser.error("--identity must be the certificate SHA-1 from security find-identity")
     if (not re.fullmatch(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", args.bundle_id)
@@ -106,7 +117,7 @@ def main():
     if not app.is_dir() or app.suffix != ".app":
         parser.error("--app must be an existing .app bundle")
     try:
-        package(app, args.profile.resolve(), args.udid, args.identity.upper(), args.bundle_id, output)
+        package(app, args.profile.resolve(), args.udid, args.identity.upper(), args.bundle_id, output, args.release)
     except (KeyError, ValueError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
     print(output, flush=True)
