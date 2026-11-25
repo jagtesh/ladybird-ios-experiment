@@ -17,7 +17,6 @@
 @interface LadybirdContentView : UIView <UIKeyInput>
 - (instancetype)initWithWebView:(Ladybird::IOS::WebView*)webView;
 - (void)frameAvailable;
-- (void)requestPresentationRefresh;
 - (void)stopDisplaying;
 @end
 
@@ -26,7 +25,6 @@
     CGPoint _lastPanTranslation;
     CADisplayLink* _displayLink;
     BOOL _framePending;
-    NSUInteger _forcedPresentationTicks;
 }
 
 - (instancetype)initWithWebView:(Ladybird::IOS::WebView*)webView
@@ -49,7 +47,6 @@
         // frame into a second UIView backing store before Core Animation could
         // display it, which dominates scrolling time on older devices.
         _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayTick:)];
-        _displayLink.preferredFramesPerSecond = 30;
         _displayLink.paused = YES;
         [_displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     }
@@ -73,7 +70,6 @@
     // Enter default action (including submitting a form).
     if ([text isEqualToString:@"\n"] || [text isEqualToString:@"\r"]) {
         _webView->send_return();
-        [self requestPresentationRefresh];
         return;
     }
 
@@ -81,13 +77,11 @@
     if (!utf8)
         return;
     _webView->insert_text(AK::Utf16String::from_utf8({ utf8, strlen(utf8) }));
-    [self requestPresentationRefresh];
 }
 
 - (void)deleteBackward
 {
     _webView->delete_backward();
-    [self requestPresentationRefresh];
 }
 
 - (void)layoutSubviews
@@ -103,29 +97,17 @@
     _displayLink.paused = NO;
 }
 
-- (void)requestPresentationRefresh
-{
-    // Script and form updates can arrive just after the input acknowledgement.
-    // Keep sampling the shared front buffer briefly so a missed/coalesced paint
-    // notification cannot leave UIKit displaying the pre-interaction frame.
-    _forcedPresentationTicks = 15;
-    _displayLink.paused = NO;
-}
-
 - (void)displayTick:(CADisplayLink*)displayLink
 {
-    if (!_framePending && _forcedPresentationTicks == 0) {
+    if (!_framePending) {
         displayLink.paused = YES;
         return;
     }
     _framePending = NO;
-    if (_forcedPresentationTicks > 0)
-        --_forcedPresentationTicks;
 
     auto image = _webView->copy_current_frame();
     if (!image) {
-        if (!_framePending && _forcedPresentationTicks == 0)
-            displayLink.paused = YES;
+        displayLink.paused = YES;
         return;
     }
 
@@ -135,7 +117,7 @@
     [CATransaction commit];
     CGImageRelease(image);
 
-    if (!_framePending && _forcedPresentationTicks == 0)
+    if (!_framePending)
         displayLink.paused = YES;
 }
 
@@ -157,7 +139,6 @@
     auto point = [self devicePointForViewPoint:[recognizer locationInView:self]];
     _webView->send_touch(point, Web::MouseEvent::Type::MouseDown);
     _webView->send_touch(point, Web::MouseEvent::Type::MouseUp);
-    [self requestPresentationRefresh];
 }
 
 - (void)didPan:(UIPanGestureRecognizer*)recognizer
