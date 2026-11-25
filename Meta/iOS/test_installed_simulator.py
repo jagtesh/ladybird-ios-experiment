@@ -51,9 +51,33 @@ def output(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
+def collect_crashes(udid, bundle, run_dir, since):
+    # Monterey writes simulator crashes to the VM user's DiagnosticReports.
+    # Restrict copies to this run and this specific installed app or its helpers.
+    names = {bundle.stem, *(helper.stem for helper in bundle.glob("*.app"))}
+    reports = Path.home() / "Library/Logs/DiagnosticReports"
+    for report in reports.glob("*"):
+        if report.suffix not in (".crash", ".ips") or not any(
+                report.name.startswith((name + "-", name + "_")) for name in names):
+            continue
+        try:
+            if report.stat().st_mtime < since:
+                continue
+            with report.open("rb") as stream:
+                header = stream.read(131072).lower()
+            if udid.lower().encode() in header and bundle.name.lower().encode() in header:
+                destination = run_dir / "crashes"
+                destination.mkdir(exist_ok=True)
+                shutil.copyfile(report, destination / report.name)
+        except OSError as error:
+            print(f"Could not collect {report.name}: {error}", file=sys.stderr)
+
+
 def run_installed(udid, run_dir, derived_data, *, legacy=False, timeout=180):
     sim = ["xcrun", "simctl"]
     metadata = {"udid": udid, "passed": False}
+    bundle = None
+    wall_start = time.time()
     started = time.monotonic()
     try:
         bundle = Path(output(*sim, "get_app_container", udid, "org.ladybird.Ladybird", "app"))
@@ -92,6 +116,8 @@ def run_installed(udid, run_dir, derived_data, *, legacy=False, timeout=180):
     except (OSError, KeyError, subprocess.SubprocessError) as error:
         metadata["error"] = str(error)
     finally:
+        if bundle is not None:
+            collect_crashes(udid, bundle, run_dir, wall_start)
         if not metadata["passed"]:
             with contextlib.suppress(OSError, subprocess.TimeoutExpired):
                 subprocess.run([*sim, "io", udid, "screenshot", run_dir / "failure.png"], timeout=15)
