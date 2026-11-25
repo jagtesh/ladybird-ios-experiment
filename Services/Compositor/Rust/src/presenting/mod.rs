@@ -453,8 +453,12 @@ impl ContextPresenting {
         raster: &RasterHost,
         context_id: CompositorContextId,
         publishing_presentation: Option<u64>,
+        now: MonotonicTime,
     ) -> bool {
-        let retired_bitmap_ids = self.backing_stores.retire_idle_surplus_stores();
+        // Once a published iOS page stops painting, only the frame on screen
+        // must remain resident. Keep the normal floor while it is animating.
+        let page_is_idle = self.last_frame_submission.is_some_and(|last| now - last >= Duration::from_milliseconds(1000));
+        let retired_bitmap_ids = self.backing_stores.retire_idle_surplus_stores(page_is_idle);
         Self::report_retired_stores(raster, context_id, publishing_presentation, &retired_bitmap_ids);
         self.backing_stores.has_surplus_stores()
     }

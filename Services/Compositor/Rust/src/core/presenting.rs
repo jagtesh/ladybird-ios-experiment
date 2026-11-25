@@ -482,6 +482,9 @@ impl CompositorCore {
             sublayers,
         });
         presenting.did_submit_prepared_frame(pending_frame.viewport_rect, now);
+        if cfg!(target_os = "ios") && presenting.store_publication() == StorePublication::Published {
+            presenting.schedule_surplus_store_retirement(context_id, &self.host);
+        }
         // Handing the frame to the client before its GPU work finishes keeps it ahead of the window server's deadline for
         // the next refresh. A client that reads frames from CPU memory does not wait for that work, so it gets each frame
         // once it is done.
@@ -839,7 +842,7 @@ impl CompositorCore {
         }
     }
 
-    pub(super) fn retire_idle_surplus_backing_stores(&self, context_id: CompositorContextId) {
+    pub(super) fn retire_idle_surplus_backing_stores(&self, context_id: CompositorContextId, now: MonotonicTime) {
         let (Some(context), Some(presenting)) = (self.context_if_present(context_id), self.presenting_of(context_id))
         else {
             return;
@@ -850,7 +853,7 @@ impl CompositorCore {
         let publishing_presentation = bound_presentation
             .filter(|_| presenting.store_publication() == StorePublication::Published)
             .map(|presentation| presentation.0);
-        if presenting.retire_idle_surplus_stores(&self.raster, context_id, publishing_presentation) {
+        if presenting.retire_idle_surplus_stores(&self.raster, context_id, publishing_presentation, now) {
             presenting.schedule_surplus_store_retirement(context_id, &self.host);
         }
     }

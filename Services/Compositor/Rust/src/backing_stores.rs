@@ -311,8 +311,16 @@ impl BackingStores {
         self.stores.iter().any(BackingStore::can_be_rendered_into)
     }
 
+    fn idle_store_count(&self, page_is_idle: bool) -> usize {
+        if page_is_idle && cfg!(target_os = "ios") && self.publication == StorePublication::Published {
+            1
+        } else {
+            self.initial_store_count
+        }
+    }
+
     pub fn has_surplus_stores(&self) -> bool {
-        self.stores.len() > self.initial_store_count
+        self.stores.len() > self.idle_store_count(true)
     }
 
     pub fn resize_if_needed(
@@ -521,13 +529,13 @@ impl BackingStores {
     /// A store added for a burst of frames is given back once a whole interval between two checks went by without it
     /// being rendered into. The stores that stay are the ones first in line for the next frame. Answers the stores
     /// that were retired.
-    pub fn retire_idle_surplus_stores(&mut self) -> Vec<i32> {
+    pub fn retire_idle_surplus_stores(&mut self, page_is_idle: bool) -> Vec<i32> {
         let mut retired_bitmap_ids = Vec::new();
         if self.is_rendering() {
             return retired_bitmap_ids;
         }
         for index in (0..self.stores.len()).rev() {
-            if !self.has_surplus_stores() {
+            if self.stores.len() <= self.idle_store_count(page_is_idle) {
                 break;
             }
             let store = &self.stores[index];
@@ -857,7 +865,7 @@ mod tests {
         assert_eq!(added.bitmap_ids.len(), 1);
         assert!(stores.has_surplus_stores());
         // The added store was not rendered into since it was added, so it goes at the next check.
-        assert_eq!(stores.retire_idle_surplus_stores(), added.bitmap_ids);
+        assert_eq!(stores.retire_idle_surplus_stores(false), added.bitmap_ids);
         assert!(!stores.has_surplus_stores());
     }
 
