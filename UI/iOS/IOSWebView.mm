@@ -65,13 +65,12 @@ void WebView::send_touch(Web::DevicePixelPoint point, Web::MouseEvent::Type type
         .modifiers = Web::UIEvents::KeyModifier::Mod_None,
         .click_count = 1,
     };
-    Web::PointerProperties properties;
-    // Pointer id zero is reserved for mouse input. LibWeb drops touch input
-    // with that id before hit testing it.
-    properties.pointer_id = 1;
-    properties.pointer_type = Web::PointerType::Touch;
-    properties.pressure = pressed ? 1 : 0;
-    event.pointer_data = Web::PointerInputData { Optional<Web::PointerProperties> { move(properties) } };
+    // UIKit has already reduced this contact to a mutually exclusive tap.
+    // Deliver it through LibWeb's primary-pointer path so click activation,
+    // form controls, labels, and legacy mouse listeners all share the same
+    // ordering and default actions. Native touch streams need move/cancel and
+    // stable contact lifetime; synthesizing only their endpoints here enters
+    // that path without enough information and suppresses control activation.
     enqueue_input_event(move(event));
 }
 
