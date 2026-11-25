@@ -234,6 +234,70 @@ static void interaction_diagnostic_log(char const* format, ...)
 
 @end
 
+// Qt chrome uses 16-point paths and a 46-by-26 outlined menu tile. Draw them
+// at the screen scale inside larger UIKit touch targets.
+enum class ToolbarIcon { Back, Forward, Reload, Stop, LadybirdMenu };
+
+static UIColor* chrome_color(unsigned rgb)
+{
+    return [UIColor colorWithRed:((rgb >> 16) & 255) / 255.0 green:((rgb >> 8) & 255) / 255.0 blue:(rgb & 255) / 255.0 alpha:1];
+}
+
+static UIImage* toolbar_image(ToolbarIcon icon)
+{
+    bool menu = icon == ToolbarIcon::LadybirdMenu;
+    auto size = menu ? CGSizeMake(46, 26) : CGSizeMake(16, 16);
+    auto* renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size];
+    auto* image = [renderer imageWithActions:^(UIGraphicsImageRendererContext*) {
+        auto* path = [UIBezierPath bezierPath];
+        path.lineWidth = 1.5;
+        path.lineCapStyle = kCGLineCapRound;
+        path.lineJoinStyle = kCGLineJoinRound;
+        [UIColor.blackColor setStroke];
+        switch (icon) {
+        case ToolbarIcon::Back:
+        case ToolbarIcon::Forward: {
+            CGFloat x = icon == ToolbarIcon::Back ? 10.5 : 5.5;
+            [path moveToPoint:CGPointMake(x, 2.5)];
+            [path addLineToPoint:CGPointMake(16 - x, 7.5)];
+            [path addLineToPoint:CGPointMake(x, 12.5)];
+            break;
+        }
+        case ToolbarIcon::Reload:
+            [path addArcWithCenter:CGPointMake(8, 8) radius:5.5 startAngle:0.183 endAngle:7 * M_PI / 4 clockwise:YES];
+            [path addLineToPoint:CGPointMake(13.5, 5.5)];
+            [path moveToPoint:CGPointMake(13.5, 2)];
+            [path addLineToPoint:CGPointMake(13.5, 5.5)];
+            [path addLineToPoint:CGPointMake(10, 5.5)];
+            break;
+        case ToolbarIcon::Stop:
+            [path moveToPoint:CGPointMake(3.5, 3.5)];
+            [path addLineToPoint:CGPointMake(11.5, 11.5)];
+            [path moveToPoint:CGPointMake(11.5, 3.5)];
+            [path addLineToPoint:CGPointMake(3.5, 11.5)];
+            break;
+        case ToolbarIcon::LadybirdMenu: {
+            [[UIColor colorWithWhite:0 alpha:0.14] setStroke];
+            [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0.5, 0.5, 45, 25) cornerRadius:6.5] stroke];
+            [chrome_color(0x4b22ad) setStroke];
+            // The same 2:3 Lissajous mark as UI/Qt/Icon.cpp.
+            [path moveToPoint:CGPointMake(17, 13)];
+            for (int i = 1; i <= 90; ++i) {
+                double t = 2 * M_PI * i / 90;
+                [path addLineToPoint:CGPointMake(17 + 9.09 * sin(2 * t), 13 + 7.36 * sin(3 * t))];
+            }
+            [path closePath];
+            [path moveToPoint:CGPointMake(32.5, 12)];
+            [path addLineToPoint:CGPointMake(35, 14.5)];
+            [path addLineToPoint:CGPointMake(37.5, 12)];
+            break;
+        }
+        }
+        [path stroke];
+    }];
+    return [image imageWithRenderingMode:menu ? UIImageRenderingModeAlwaysOriginal : UIImageRenderingModeAlwaysTemplate];
+}
+
 @interface LadybirdBrowserViewController () <UITextFieldDelegate>
 @end
 
@@ -243,6 +307,21 @@ static void interaction_diagnostic_log(char const* format, ...)
     UITextField* _locationField;
     UIButton* _backButton;
     UIButton* _forwardButton;
+    UIButton* _reloadButton;
+    UIImage* _reloadImage;
+    UIImage* _stopImage;
+}
+
+- (UIButton*)toolbarButton:(ToolbarIcon)icon label:(NSString*)label action:(SEL)action
+{
+    auto* button = [UIButton buttonWithType:UIButtonTypeSystem];
+    [button setImage:toolbar_image(icon) forState:UIControlStateNormal];
+    button.tintColor = chrome_color(0x3a3a40);
+    button.accessibilityLabel = label;
+    [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    [button.widthAnchor constraintEqualToConstant:icon == ToolbarIcon::LadybirdMenu ? 50 : 44].active = YES;
+    [button.heightAnchor constraintEqualToConstant:44].active = YES;
+    return button;
 }
 
 - (void)viewDidLoad
@@ -257,29 +336,32 @@ static void interaction_diagnostic_log(char const* format, ...)
 
     auto* toolbar = [[UIStackView alloc] init];
     toolbar.axis = UILayoutConstraintAxisHorizontal;
-    toolbar.distribution = UIStackViewDistributionFill;
-    toolbar.spacing = 8;
-    toolbar.layoutMargins = UIEdgeInsetsMake(8, 8, 8, 8);
+    toolbar.alignment = UIStackViewAlignmentCenter;
+    toolbar.spacing = 0;
+    toolbar.layoutMargins = UIEdgeInsetsMake(0, 8, 0, 8);
     toolbar.layoutMarginsRelativeArrangement = YES;
     toolbar.translatesAutoresizingMaskIntoConstraints = NO;
 
-    _backButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_backButton setTitle:@"‹" forState:UIControlStateNormal];
-    [_backButton addTarget:self action:@selector(goBack) forControlEvents:UIControlEventTouchUpInside];
+    _backButton = [self toolbarButton:ToolbarIcon::Back label:@"Back" action:@selector(goBack)];
+    _forwardButton = [self toolbarButton:ToolbarIcon::Forward label:@"Forward" action:@selector(goForward)];
+    _reloadButton = [self toolbarButton:ToolbarIcon::Reload label:@"Reload" action:@selector(reloadOrStop)];
+    _reloadImage = _reloadButton.currentImage;
+    _stopImage = toolbar_image(ToolbarIcon::Stop);
     [toolbar addArrangedSubview:_backButton];
-
-    _forwardButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_forwardButton setTitle:@"›" forState:UIControlStateNormal];
-    [_forwardButton addTarget:self action:@selector(goForward) forControlEvents:UIControlEventTouchUpInside];
     [toolbar addArrangedSubview:_forwardButton];
-
-    auto* reload = [UIButton buttonWithType:UIButtonTypeSystem];
-    [reload setTitle:@"↻" forState:UIControlStateNormal];
-    [reload addTarget:self action:@selector(reload) forControlEvents:UIControlEventTouchUpInside];
-    [toolbar addArrangedSubview:reload];
+    [toolbar addArrangedSubview:_reloadButton];
+    [toolbar setCustomSpacing:4 afterView:_reloadButton];
 
     _locationField = [[UITextField alloc] init];
-    _locationField.borderStyle = UITextBorderStyleRoundedRect;
+    _locationField.accessibilityLabel = @"Address";
+    _locationField.placeholder = @"Enter URL";
+    _locationField.font = [UIFont systemFontOfSize:15];
+    _locationField.textColor = chrome_color(0x1d1d1f);
+    _locationField.backgroundColor = [UIColor colorWithWhite:0.92 alpha:1];
+    _locationField.layer.cornerRadius = 7;
+    _locationField.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 10, 1)];
+    _locationField.leftViewMode = UITextFieldViewModeAlways;
+    [_locationField.heightAnchor constraintEqualToConstant:32].active = YES;
     _locationField.autocapitalizationType = UITextAutocapitalizationTypeNone;
     _locationField.autocorrectionType = UITextAutocorrectionTypeNo;
     _locationField.clearButtonMode = UITextFieldViewModeWhileEditing;
@@ -288,13 +370,10 @@ static void interaction_diagnostic_log(char const* format, ...)
     _locationField.delegate = self;
     [toolbar addArrangedSubview:_locationField];
 
-    // Without explicit priorities, UIStackView may give the flexible width to
-    // one of the toolbar buttons and leave the address field at its tiny
-    // intrinsic width on iOS 12.
-    for (UIButton* button in @[ _backButton, _forwardButton, reload ]) {
-        [button setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-        [button setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    }
+    auto* menu = [self toolbarButton:ToolbarIcon::LadybirdMenu label:@"Ladybird menu" action:@selector(showBrowserMenu:)];
+    [toolbar setCustomSpacing:6 afterView:_locationField];
+    [toolbar addArrangedSubview:menu];
+
     [_locationField setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
     [_locationField setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
 
@@ -302,12 +381,20 @@ static void interaction_diagnostic_log(char const* format, ...)
     _contentView.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:toolbar];
     [self.view addSubview:_contentView];
+    auto* divider = [[UIView alloc] init];
+    divider.translatesAutoresizingMaskIntoConstraints = NO;
+    divider.backgroundColor = chrome_color(0xd2d2d6);
+    [self.view addSubview:divider];
 
     [NSLayoutConstraint activateConstraints:@[
         [toolbar.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
-        [toolbar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [toolbar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_contentView.topAnchor constraintEqualToAnchor:toolbar.bottomAnchor],
+        [toolbar.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor],
+        [toolbar.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor],
+        [divider.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [divider.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [divider.topAnchor constraintEqualToAnchor:toolbar.bottomAnchor],
+        [divider.heightAnchor constraintEqualToConstant:1.0 / scale],
+        [_contentView.topAnchor constraintEqualToAnchor:divider.bottomAnchor],
         [_contentView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_contentView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [_contentView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
@@ -445,6 +532,9 @@ static void interaction_diagnostic_log(char const* format, ...)
 {
     _backButton.enabled = _webView->can_navigate_back();
     _forwardButton.enabled = _webView->can_navigate_forward();
+    BOOL loading = _webView->is_loading();
+    [_reloadButton setImage:loading ? _stopImage : _reloadImage forState:UIControlStateNormal];
+    _reloadButton.accessibilityLabel = loading ? @"Stop loading" : @"Reload";
 }
 
 - (void)loadLocation
@@ -468,6 +558,47 @@ static void interaction_diagnostic_log(char const* format, ...)
 
 - (void)goBack { _webView->traverse_the_history_by_delta(-1); }
 - (void)goForward { _webView->traverse_the_history_by_delta(1); }
-- (void)reload { _webView->reload(); }
+- (void)reloadOrStop
+{
+    if (_webView->is_loading())
+        _webView->stop_loading();
+    else
+        _webView->reload();
+}
+
+- (void)textFieldDidBeginEditing:(UITextField*)field
+{
+    field.backgroundColor = UIColor.whiteColor;
+    field.layer.borderColor = chrome_color(0x0a66d0).CGColor;
+    field.layer.borderWidth = 2;
+}
+
+- (void)textFieldDidEndEditing:(UITextField*)field
+{
+    field.layer.borderWidth = 0;
+    field.backgroundColor = [UIColor colorWithWhite:0.92 alpha:1];
+}
+
+- (void)showBrowserMenu:(UIButton*)sender
+{
+    auto* menu = [UIAlertController alertControllerWithTitle:nil message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Open Start Page" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        self->_locationField.text = @"about:newtab";
+        [self loadLocation];
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Zoom In" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        self->_webView->zoom_in();
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Actual Size" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        self->_webView->set_zoom(1);
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Zoom Out" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        self->_webView->zoom_out();
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    menu.popoverPresentationController.sourceView = sender;
+    menu.popoverPresentationController.sourceRect = sender.bounds;
+    [self presentViewController:menu animated:YES completion:nil];
+}
 
 @end
