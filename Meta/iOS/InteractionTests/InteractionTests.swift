@@ -70,6 +70,33 @@ final class InteractionTests: XCTestCase {
         _ = try wait("Iframe button did not activate") { $0.iframeClicked == true }
     }
 
+    func testTouchActivatedMenu() throws {
+        let html = """
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>closed</title>
+        <button id="apps" style="position:fixed;inset:0;width:100%;height:100%">Apps</button>
+        <div id="panel" hidden>Products</div>
+        <script>
+        let events = [];
+        for (const type of ['touchstart', 'touchend', 'click']) {
+            apps.addEventListener(type, e => {
+                if (e.isTrusted) events.push(type);
+                if (type === 'click' && navigator.maxTouchPoints > 0 &&
+                    events.join(',') === 'touchstart,touchend,click') {
+                    panel.hidden = false;
+                    document.title = 'Products open';
+                }
+            });
+        }
+        </script>
+        """
+        app.launchEnvironment["LADYBIRD_INTERACTION_START_URL"] = "data:text/html;base64," + Data(html.utf8).base64EncodedString()
+        app.launch()
+        _ = try wait("Menu fixture did not load") { $0.title == "closed" }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        _ = try wait("Trusted touch sequence did not open the products panel") { $0.title == "Products open" }
+    }
+
     func testLadybirdToolbar() throws {
         let state = try openFixture()
         let viewport = try XCTUnwrap(state.viewport)
@@ -125,6 +152,32 @@ final class InteractionTests: XCTestCase {
         if #available(iOS 13.0, *) {
             XCTAssertEqual(address.value as? String, "about:newtab")
         }
+    }
+
+    func testNightModeAndHome() throws {
+        let html = """
+        <style>@media (prefers-color-scheme:dark){body{background:#222;color:#fff}}</style>
+        <p>Theme probe</p>
+        <script>
+        const theme = matchMedia('(prefers-color-scheme:dark)');
+        function update() { document.title = theme.matches ? 'Dark' : 'Light'; }
+        theme.addListener(update); update();
+        </script>
+        """
+        app.launchEnvironment["LADYBIRD_INTERACTION_START_URL"] = "data:text/html;base64," + Data(html.utf8).base64EncodedString()
+        app.launch()
+        let initial = try wait("Theme probe failed to load") { $0.title == "Dark" || $0.title == "Light" }
+        func press(_ label: String) {
+            let button = app.buttons[label]
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: button.frame.midX - app.frame.minX,
+                dy: button.frame.maxY - 10 - app.frame.minY)).tap()
+        }
+        press("Night mode")
+        _ = try wait("Website color scheme did not change") { $0.title == (initial.title == "Light" ? "Dark" : "Light") }
+        press("Night mode")
+        _ = try wait("Website color scheme did not revert") { $0.title == initial.title }
+        press("Home")
+        _ = try wait("Home did not open the start page") { $0.url == "about:newtab" }
     }
 
     func testKeyboardSubmission() throws {
