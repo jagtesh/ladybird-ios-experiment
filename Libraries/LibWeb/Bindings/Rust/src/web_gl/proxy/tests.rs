@@ -1441,6 +1441,45 @@ fn what_is_read_back_goes_through_memory_shared_for_the_read() {
 }
 
 #[test]
+fn presenting_waits_only_if_the_previous_frames_commands_are_outstanding() {
+    let replayer = MockReplayer::new();
+    let recorder = replayer.recorder(SMALL_CAPACITY);
+    replayer.executes_at_once.set(false);
+    replayer.take_calls();
+
+    let present = || {
+        record_viewport(&recorder);
+        recorder.present_canvas_for_compositing(false);
+        replayer.take_calls()
+    };
+    let submitted = |offset, sequence| sent_from_shared_buffer(offset, vec![record_of(&VIEWPORT)], sequence);
+    let presented = Call::PresentCanvas {
+        preserve_drawing_buffer: false,
+    };
+    assert_eq!(present(), [submitted(0, 1), presented.clone()]);
+    assert_eq!(
+        present(),
+        [
+            Call::WaitUntilPublishedCommandsExecuted,
+            submitted(VIEWPORT_RECORD_SIZE as u64, 2),
+            presented.clone()
+        ]
+    );
+
+    replayer.store_executed_flush_sequence_number(2);
+    assert_eq!(present(), [submitted(0, 3), presented.clone()]);
+
+    replayer.wait_succeeds.set(false);
+    assert_eq!(present(), [Call::WaitUntilPublishedCommandsExecuted]);
+    assert!(recorder.is_lost());
+    recorder.restore(MockTransport {
+        replayer: Rc::clone(&replayer),
+    });
+    replayer.take_calls();
+    assert_eq!(present(), [submitted(0, 1), presented]);
+}
+
+#[test]
 fn the_drawing_buffer_is_presented_after_what_was_recorded() {
     let replayer = MockReplayer::new();
     let recorder = replayer.recorder(SMALL_CAPACITY);
