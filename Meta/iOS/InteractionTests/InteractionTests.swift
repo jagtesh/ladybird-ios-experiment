@@ -180,6 +180,77 @@ final class InteractionTests: XCTestCase {
         _ = try wait("Home did not open the start page") { $0.url == "about:newtab" }
     }
 
+    func testAnimatedPageDoesNotSurviveHome() throws {
+        let html = """
+        <!doctype html>
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Animated page</title>
+        <style>
+        html, body { margin: 0; height: 100%; background: #ff00ff; }
+        button { position: fixed; inset: 0 auto auto 0; width: 30vw; height: 24vh; }
+        iframe { position: fixed; top: 15%; right: 7%; width: 42%; height: 34%; border: 0; }
+        </style>
+        <button>Toggle panel</button>
+        <script>
+        let taps = 0;
+        document.querySelector('button').onclick = () => {
+            const panel = document.querySelector('iframe');
+            panel.hidden = !panel.hidden;
+            document.title = 'Animated page ' + (++taps);
+        };
+        </script>
+        <iframe srcdoc="<style>body{background:#222}@keyframes spin{to{transform:rotate(360deg)}}div{width:50px;height:50px;border:6px solid lime;border-right-color:transparent;border-radius:50%;animation:spin 0.2s linear infinite}</style><div></div>"></iframe>
+        """
+        app.launchEnvironment["LADYBIRD_INTERACTION_START_URL"] = "data:text/html;base64," + Data(html.utf8).base64EncodedString()
+        app.launch()
+
+        func showsMagenta() throws -> Bool {
+            let image = try XCTUnwrap(app.screenshot().image.cgImage)
+            let center = try XCTUnwrap(image.cropping(to: CGRect(x: image.width / 2, y: image.height * 3 / 4, width: 1, height: 1)))
+            var rgba = [UInt8](repeating: 0, count: 4)
+            let drew = rgba.withUnsafeMutableBytes { bytes -> Bool in
+                guard let context = CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
+                    bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                context.draw(center, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                return true
+            }
+            XCTAssertTrue(drew, "Could not sample the screenshot")
+            return rgba[0] > 240 && rgba[1] < 20 && rgba[2] > 240
+        }
+
+        func waitForPixels(magenta: Bool) throws {
+            let deadline = Date().addingTimeInterval(4)
+            repeat {
+                if try showsMagenta() == magenta { return }
+                Thread.sleep(forTimeInterval: 0.1)
+            } while Date() < deadline
+            XCTAssertEqual(try showsMagenta(), magenta,
+                magenta ? "The test page was never visibly presented" : "Navigation completed but the previous page pixels stayed onscreen")
+        }
+
+        func press(_ label: String) {
+            let button = app.buttons[label]
+            XCTAssertTrue(button.exists)
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: button.frame.midX - app.frame.minX,
+                dy: button.frame.maxY - 10 - app.frame.minY)).tap()
+        }
+
+        for cycle in 0..<5 {
+            let page = try wait("Animated page did not load in cycle \(cycle)") { $0.title?.hasPrefix("Animated page") == true }
+            let previousTaps = Int(page.title?.split(separator: " ").last ?? "") ?? 0
+            try waitForPixels(magenta: true)
+            let toggle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.055, dy: 0.14))
+            toggle.tap()
+            toggle.tap()
+            _ = try wait("Panel taps did not reach the animated page") { $0.title == "Animated page \(previousTaps + 2)" }
+            press("Home")
+            _ = try wait("Home did not load in cycle \(cycle)") { $0.url == "about:newtab" && $0.title == "New tab" }
+            try waitForPixels(magenta: false)
+            if cycle < 4 { press("Back") }
+        }
+    }
+
     func testKeyboardSubmission() throws {
         let state = try openFixture()
         try tap(state.input, state)
