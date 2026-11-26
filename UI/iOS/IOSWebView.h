@@ -25,6 +25,7 @@ public:
     void send_return();
     void delete_backward();
 
+    CGRect current_frame_contents_rect(bool y_axis_points_down) const;
     CGImageRef copy_current_frame() const CF_RETURNS_RETAINED;
     CFTypeRef copy_current_surface() const CF_RETURNS_RETAINED;
     static bool presents_iosurface_directly();

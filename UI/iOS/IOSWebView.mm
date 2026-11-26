@@ -36,6 +36,7 @@ NonnullOwnPtr<WebView> WebView::create(Web::DevicePixelSize viewport_size, doubl
     // All methods which access traversable() must run after initialize_tab().
     view->set_device_pixel_ratio_for_testing(view->page(), device_pixel_ratio);
     view->set_presents_from_cpu_memory(!presents_iosurface_directly());
+    view->set_scales_frames_to_fit(true);
     view->set_window_size(viewport_size.to_type<int>());
     view->set_has_system_focus(true);
     return view;
@@ -147,6 +148,21 @@ CFTypeRef WebView::copy_current_surface() const
 #else
     return nullptr;
 #endif
+}
+
+CGRect WebView::current_frame_contents_rect(bool y_axis_points_down) const
+{
+    auto frame = backing_stores().displayed_frame();
+    if (!frame.has_value() || !frame->shared_image_buffer)
+        return CGRectZero;
+    auto bitmap = frame->shared_image_buffer->bitmap_if_present();
+    if (!bitmap || bitmap->size().is_empty() || frame->size.is_empty())
+        return CGRectZero;
+    auto width = static_cast<CGFloat>(min(frame->size.width(), bitmap->width())) / bitmap->width();
+    auto height = static_cast<CGFloat>(min(frame->size.height(), bitmap->height())) / bitmap->height();
+    // The backing store can be padded during resize. Exclude every pixel
+    // outside the painted viewport, including in the previous frame.
+    return CGRectMake(0, y_axis_points_down ? 0 : 1 - height, width, height);
 }
 
 CGImageRef WebView::copy_current_frame() const

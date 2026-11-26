@@ -78,10 +78,10 @@ static void interaction_diagnostic_log(char const* format, ...)
         _frameStatsEnabled = [NSProcessInfo.processInfo.environment[@"LADYBIRD_IOS_FRAME_STATS"] isEqualToString:@"1"];
         _useDirectSurface = Ladybird::IOS::WebView::presents_iosurface_directly();
         if (_useDirectSurface)
-            self.layer.actions = @{ @"contents": NSNull.null };
+            self.layer.actions = @{ @"contents": NSNull.null, @"contentsRect": NSNull.null };
         self.backgroundColor = UIColor.whiteColor;
         self.opaque = YES;
-        self.layer.contentsGravity = kCAGravityResize;
+        self.layer.contentsGravity = kCAGravityResizeAspect;
         self.layer.contentsScale = UIScreen.mainScreen.scale;
         // The bridge currently exposes one stable touch pointer to LibWeb.
         self.multipleTouchEnabled = NO;
@@ -170,6 +170,7 @@ static void interaction_diagnostic_log(char const* format, ...)
         // Animation consume the surface directly rather than decoding a
         // CGImage or waiting through a second display-link tick.
         if (auto surface = _webView->copy_current_surface()) {
+            self.layer.contentsRect = _webView->current_frame_contents_rect(self.layer.contentsAreFlipped);
             self.layer.contents = (__bridge id)surface;
             CFRelease(surface);
             ++_submittedFrameCount;
@@ -196,6 +197,7 @@ static void interaction_diagnostic_log(char const* format, ...)
 
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    self.layer.contentsRect = _webView->current_frame_contents_rect(self.layer.contentsAreFlipped);
     self.layer.contents = (__bridge id)image;
     [CATransaction commit];
     CGImageRelease(image);
@@ -255,22 +257,49 @@ static void interaction_diagnostic_log(char const* format, ...)
 
 // Qt chrome uses 16-point paths and a 46-by-26 outlined menu tile. Draw them
 // at the screen scale inside larger UIKit touch targets.
-enum class ToolbarIcon { Back, Forward, Reload, Stop, StartPage, NightMode, LadybirdMenu };
+enum class ToolbarIcon { Back, Forward, Reload, Stop, Home, NightMode, LadybirdMenu };
 
 static UIColor* chrome_color(unsigned rgb)
 {
     return [UIColor colorWithRed:((rgb >> 16) & 255) / 255.0 green:((rgb >> 8) & 255) / 255.0 blue:(rgb & 255) / 255.0 alpha:1];
 }
 
+static UIImage* home_toolbar_image()
+{
+    auto* renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(28, 28)];
+    auto* image = [renderer imageWithActions:^(UIGraphicsImageRendererContext*) {
+        [UIColor.blackColor setStroke];
+        auto* path = [UIBezierPath bezierPath];
+        path.lineWidth = 2;
+        path.lineCapStyle = kCGLineCapRound;
+        path.lineJoinStyle = kCGLineJoinRound;
+        [path moveToPoint:CGPointMake(4, 13)];
+        [path addLineToPoint:CGPointMake(14, 4)];
+        [path addLineToPoint:CGPointMake(24, 13)];
+        [path moveToPoint:CGPointMake(7, 11)];
+        [path addLineToPoint:CGPointMake(7, 23)];
+        [path addLineToPoint:CGPointMake(12, 23)];
+        [path addLineToPoint:CGPointMake(12, 17)];
+        [path addLineToPoint:CGPointMake(16, 17)];
+        [path addLineToPoint:CGPointMake(16, 23)];
+        [path addLineToPoint:CGPointMake(21, 23)];
+        [path addLineToPoint:CGPointMake(21, 11)];
+        [path stroke];
+    }];
+    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+}
+
 static UIImage* toolbar_image(ToolbarIcon icon)
 {
+    if (icon == ToolbarIcon::Home)
+        return home_toolbar_image();
     NSString* asset = nil;
     switch (icon) {
     case ToolbarIcon::Back: asset = @"ToolbarBack"; break;
     case ToolbarIcon::Forward: asset = @"ToolbarForward"; break;
     case ToolbarIcon::Reload: asset = @"ToolbarReload"; break;
     case ToolbarIcon::Stop: asset = @"ToolbarStop"; break;
-    case ToolbarIcon::StartPage: asset = @"ToolbarStartPage"; break;
+    case ToolbarIcon::Home: break;
     case ToolbarIcon::NightMode: asset = @"ToolbarNightMode"; break;
     case ToolbarIcon::LadybirdMenu: break;
     }
@@ -300,7 +329,7 @@ static UIImage* toolbar_image(ToolbarIcon icon)
         [path addLineToPoint:CGPointMake(37.5, 12)];
         [path stroke];
     }];
-    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 
 @interface LadybirdBrowserViewController () <UITextFieldDelegate>
@@ -316,6 +345,7 @@ static UIImage* toolbar_image(ToolbarIcon icon)
     UIImage* _reloadImage;
     UIImage* _stopImage;
     UIView* _browserMenu;
+    UIView* _browserMenuPanel;
     UIButton* _menuButton;
     UIButton* _nightButton;
     UIStackView* _toolbar;
@@ -362,7 +392,7 @@ static UIImage* toolbar_image(ToolbarIcon icon)
     [toolbar addArrangedSubview:_backButton];
     [toolbar addArrangedSubview:_forwardButton];
     [toolbar addArrangedSubview:_reloadButton];
-    auto* home = [self toolbarButton:ToolbarIcon::StartPage label:@"Home" action:@selector(openStartPage)];
+    auto* home = [self toolbarButton:ToolbarIcon::Home label:@"Home" action:@selector(openStartPage)];
     [toolbar addArrangedSubview:home];
     [toolbar setCustomSpacing:4 afterView:home];
 
@@ -429,7 +459,7 @@ static UIImage* toolbar_image(ToolbarIcon icon)
             // Observe the rendered page. XCUITest sends every gesture through UIKit.
             controller->_webView->js_console_input(MUST(AK::String::from_utf8(R"JS((() => {
                 if (location.protocol !== 'about:' || location.pathname !== 'interaction')
-                    return JSON.stringify({url: location.href, title: document.title});
+                    return JSON.stringify({url: location.href, title: document.title, width: innerWidth});
                 const find = s => document.querySelector(s);
                 const center = (e, offsetX=0, offsetY=0) => {
                     if (!e) return null;
@@ -593,10 +623,13 @@ static UIImage* toolbar_image(ToolbarIcon icon)
 - (void)updateToolbarAppearance
 {
     self.view.backgroundColor = _nightMode ? chrome_color(0x202124) : UIColor.whiteColor;
+    _contentView.backgroundColor = self.view.backgroundColor;
     UIColor* ink = _nightMode ? chrome_color(0xf1f3f4) : chrome_color(0x3a3a40);
     for (UIView* view in _toolbar.arrangedSubviews)
         view.tintColor = ink;
-    _menuButton.backgroundColor = _nightMode ? chrome_color(0xdcd6ee) : UIColor.clearColor;
+    _menuButton.backgroundColor = _nightMode ? chrome_color(0x39304c) : UIColor.clearColor;
+    _menuButton.tintColor = _nightMode ? chrome_color(0xc6b1ff) : chrome_color(0x4b22ad);
+    [self updateBrowserMenuAppearance];
     _menuButton.layer.cornerRadius = 8;
     _nightButton.accessibilityValue = _nightMode ? @"On" : @"Off";
     _nightButton.accessibilityTraits = UIAccessibilityTraitButton | (_nightMode ? UIAccessibilityTraitSelected : 0);
@@ -634,11 +667,17 @@ static UIImage* toolbar_image(ToolbarIcon icon)
     [self updateToolbarAppearance];
 }
 
+- (void)updateBrowserMenuAppearance
+{
+    _browserMenuPanel.backgroundColor = _nightMode ? chrome_color(0x303134) : UIColor.whiteColor;
+    _browserMenuPanel.tintColor = _nightMode ? chrome_color(0xf1f3f4) : chrome_color(0x1d1d1f);
+    _browserMenuPanel.layer.borderColor = chrome_color(_nightMode ? 0x55565a : 0xbcbcc2).CGColor;
+}
+
 - (UIButton*)menuItem:(NSString*)title action:(SEL)action
 {
     auto* item = [UIButton buttonWithType:UIButtonTypeSystem];
     [item setTitle:title forState:UIControlStateNormal];
-    item.tintColor = _nightMode ? chrome_color(0xf1f3f4) : chrome_color(0x1d1d1f);
     item.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
     item.titleLabel.font = [UIFont systemFontOfSize:15];
     [item addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
@@ -664,10 +703,10 @@ static UIImage* toolbar_image(ToolbarIcon icon)
 
     auto* panel = [[UIView alloc] init];
     panel.translatesAutoresizingMaskIntoConstraints = NO;
-    panel.backgroundColor = self.view.backgroundColor;
+    _browserMenuPanel = panel;
+    [self updateBrowserMenuAppearance];
     panel.layer.cornerRadius = 8;
     panel.layer.borderWidth = 1.0 / UIScreen.mainScreen.scale;
-    panel.layer.borderColor = chrome_color(0xbcbcc2).CGColor;
     panel.layer.shadowColor = UIColor.blackColor.CGColor;
     panel.layer.shadowOpacity = 0.16;
     panel.layer.shadowRadius = 6;
@@ -706,6 +745,7 @@ static UIImage* toolbar_image(ToolbarIcon icon)
 {
     [_browserMenu removeFromSuperview];
     _browserMenu = nil;
+    _browserMenuPanel = nil;
     UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, _menuButton);
 }
 

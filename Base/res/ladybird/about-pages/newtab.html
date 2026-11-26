@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
     <title>New tab</title>
     <link rel="icon" type="image/png" href="resource://icons/48x48/app-browser.png">
     <style>
@@ -69,6 +70,17 @@
         .mdn { background: #202124; color: #fff; }
         .github { background: #24292f; color: #fff; }
         .diagnostics { background: #e6f4ea; color: #137333; }
+        @media (prefers-color-scheme: dark) {
+            html, body { background: #202124; }
+            body, a { color: #f1f3f4; }
+            h1 { color: #c6b1ff; }
+            a:focus, a:active, .icon { background: #303134; color: #f1f3f4; }
+            .google { color: #8ab4f8; }
+            .brave { color: #ff9775; }
+            .ladybird { color: #c6b1ff; }
+            .webgl { color: #aecbfa; }
+            .diagnostics { color: #81c995; }
+        }
         @media (max-width: 520px) {
             main { padding-top: 9vh; }
             h1 { margin-bottom: 38px; }

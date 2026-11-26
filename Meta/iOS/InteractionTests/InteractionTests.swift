@@ -180,6 +180,68 @@ final class InteractionTests: XCTestCase {
         _ = try wait("Home did not open the start page") { $0.url == "about:newtab" }
     }
 
+    func testDarkMenuAndNewTabRotation() throws {
+        XCUIDevice.shared.orientation = .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+        app.launchEnvironment["LADYBIRD_INTERACTION_START_URL"] = "about:newtab"
+        app.launch()
+        _ = try wait("New Tab did not load") { $0.title == "New tab" }
+
+        func press(_ button: XCUIElement) {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: button.frame.midX - app.frame.minX,
+                dy: button.frame.maxY - 10 - app.frame.minY)).tap()
+        }
+
+        func readPixel(_ image: CGImage, x: CGFloat, y: CGFloat) throws -> [UInt8] {
+            let sample = try XCTUnwrap(image.cropping(to: CGRect(x: Int(x * CGFloat(image.width)),
+                y: Int(y * CGFloat(image.height)), width: 1, height: 1)))
+            var rgba = [UInt8](repeating: 0, count: 4)
+            let drew = rgba.withUnsafeMutableBytes { bytes -> Bool in
+                guard let context = CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
+                    bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                return true
+            }
+            XCTAssertTrue(drew)
+            return Array(rgba.prefix(3))
+        }
+
+        let night = app.buttons["Night mode"]
+        let initiallyDark = night.value as? String == "On"
+        if initiallyDark { press(night) }
+        defer { if !initiallyDark { press(night) } }
+
+        func sampleMenu() throws -> [UInt8] {
+            press(app.buttons["Ladybird menu"])
+            let item = app.buttons["Open Start Page"]
+            XCTAssertTrue(item.waitForExistence(timeout: 5))
+            let shot = try XCTUnwrap(app.screenshot().image.cgImage)
+            let color = try readPixel(shot, x: (item.frame.minX - app.frame.minX - 5) / app.frame.width,
+                y: (item.frame.midY - app.frame.minY) / app.frame.height)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+            return color
+        }
+
+        XCTAssertTrue(try sampleMenu().allSatisfy { $0 > 220 }, "Light mode menu should have a light panel")
+        press(night)
+        XCTAssertTrue(try sampleMenu().allSatisfy { $0 < 90 }, "Dark mode menu should have a dark panel")
+
+        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
+            let oldWidth = try XCTUnwrap(try wait("New Tab viewport unavailable") { $0.width != nil }.width)
+            XCUIDevice.shared.orientation = orientation
+            let shot = try XCTUnwrap(app.screenshot().image.cgImage)
+            for (x, y) in [(0.03, 0.79), (0.96, 0.79), (0.5, 0.96)] {
+                let color = try readPixel(shot, x: x, y: y)
+                XCTAssertTrue(color.allSatisfy { $0 < 90 }, "Unexpected light pixels at the New Tab edge: \(color)")
+            }
+            _ = try wait("New Tab did not reflow after rotation") {
+                guard let width = $0.width else { return false }
+                return $0.title == "New tab" && abs(width - oldWidth) > 100
+            }
+        }
+    }
+
     func testAnimatedPageDoesNotSurviveHome() throws {
         let html = """
         <!doctype html>
