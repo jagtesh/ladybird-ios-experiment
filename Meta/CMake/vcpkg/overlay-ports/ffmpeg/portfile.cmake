@@ -704,10 +704,8 @@ if (VCPKG_TARGET_IS_IOS)
     set(vcpkg_osx_deployment_target "${VCPKG_OSX_DEPLOYMENT_TARGET}")
     if (NOT VCPKG_OSX_DEPLOYMENT_TARGET)
         set(vcpkg_osx_deployment_target 11.0)
-    elseif (VCPKG_OSX_DEPLOYMENT_TARGET LESS 11.0) # nowadays ffmpeg needs to be built for ios 11.0 and later
-        message(FATAL_ERROR "ffmpeg can be built only for iOS 11.0 and later but you set VCPKG_OSX_DEPLOYMENT_TARGET to
-                            ${VCPKG_OSX_DEPLOYMENT_TARGET}")
-    endif ()
+    # The 32-bit iOS architectures above require older FFmpeg, but the
+    # arm64-only Ladybird build also supports an iOS 10 deployment target.
 
     if (VCPKG_OSX_SYSROOT STREQUAL "iphonesimulator")
         set(simulator "-simulator")

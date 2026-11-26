@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sign and package a built Ladybird.app for a rootful iOS 12 jailbreak."""
+"""Sign and package a built Ladybird.app for a rootful iOS jailbreak."""
 
 from __future__ import annotations
 
@@ -40,11 +40,11 @@ def normalize_mtimes(path: Path, timestamp: int) -> None:
     os.utime(path, (timestamp, timestamp))
 
 
-def release_number_from_version(version: str) -> int:
-    match = re.search(r"(?:^|[.~_-])ios12[._-]?(\d+)$", version)
+def release_from_version(version: str) -> tuple[int, int]:
+    match = re.search(r"(?:^|[.~_-])ios(10|12)[._-]?(\d+)$", version)
     if not match:
-        fail("version must end in an iOS 12 release number such as ~ios12.20")
-    return int(match.group(1))
+        fail("version must end in an iOS 10 or 12 release number such as ~ios10.1")
+    return int(match.group(1)), int(match.group(2))
 
 
 def main() -> int:
@@ -54,7 +54,7 @@ def main() -> int:
     parser.add_argument("--version", required=True, help="Debian package version")
     parser.add_argument("--ldid", default="ldid")
     parser.add_argument("--maintainer", default="Ladybird iOS port")
-    parser.add_argument("--description", default="Ladybird web browser for jailbroken iOS 12 devices")
+    parser.add_argument("--description", default="Ladybird web browser for jailbroken iOS devices")
     parser.add_argument(
         "--source-date-epoch",
         type=int,
@@ -75,7 +75,7 @@ def main() -> int:
         fail("output must be outside the source app")
     if not re.fullmatch(r"[0-9A-Za-z.+:~_-]+", args.version):
         fail("version contains characters unsafe for a Debian control file")
-    release_number = release_number_from_version(args.version)
+    ios_major, release_number = release_from_version(args.version)
     if args.source_date_epoch is None or args.source_date_epoch < 0:
         fail("--source-date-epoch or SOURCE_DATE_EPOCH is required and must be nonnegative")
     if any("\n" in value or "\r" in value for value in (args.maintainer, args.description)):
@@ -113,7 +113,7 @@ def main() -> int:
 
         if not args.no_sign:
             run(sys.executable, str(script_dir / "sign_app.py"), str(staged_app), "--ldid", args.ldid)
-        validation = [sys.executable, str(script_dir / "validate_app.py"), str(staged_app)]
+        validation = [sys.executable, str(script_dir / "validate_app.py"), str(staged_app), "--maximum-minimum-os", f"{ios_major}.0"]
         if not args.no_sign:
             validation.append("--require-signatures")
         run(*validation)
@@ -130,7 +130,7 @@ def main() -> int:
             f"Maintainer: {args.maintainer}\n"
             "Section: Applications\n"
             "Priority: optional\n"
-            "Depends: firmware (>= 12.0), firmware (<< 13.0)\n"
+            f"Depends: firmware (>= {ios_major}.0), firmware (<< {ios_major + 1}.0)\n"
             f"Description: {args.description}\n"
         )
         (debian / "control").write_text(control, encoding="utf-8")
