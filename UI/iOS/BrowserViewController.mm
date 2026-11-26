@@ -259,6 +259,8 @@ static void interaction_diagnostic_log(char const* format, ...)
 // at the screen scale inside larger UIKit touch targets.
 enum class ToolbarIcon { Back, Forward, Reload, Stop, Home, NightMode, LadybirdMenu };
 
+static constexpr unsigned dark_chrome_surface = 0x303134;
+
 static UIColor* chrome_color(unsigned rgb)
 {
     return [UIColor colorWithRed:((rgb >> 16) & 255) / 255.0 green:((rgb >> 8) & 255) / 255.0 blue:(rgb & 255) / 255.0 alpha:1];
@@ -627,7 +629,7 @@ static UIImage* toolbar_image(ToolbarIcon icon)
     UIColor* ink = _nightMode ? chrome_color(0xf1f3f4) : chrome_color(0x3a3a40);
     for (UIView* view in _toolbar.arrangedSubviews)
         view.tintColor = ink;
-    _menuButton.backgroundColor = _nightMode ? chrome_color(0x39304c) : UIColor.clearColor;
+    _menuButton.backgroundColor = _nightMode ? chrome_color(dark_chrome_surface) : UIColor.clearColor;
     _menuButton.tintColor = _nightMode ? chrome_color(0xc6b1ff) : chrome_color(0x4b22ad);
     [self updateBrowserMenuAppearance];
     _menuButton.layer.cornerRadius = 8;
@@ -637,7 +639,7 @@ static UIImage* toolbar_image(ToolbarIcon icon)
     _divider.backgroundColor = _nightMode ? chrome_color(0x55565a) : chrome_color(0xd2d2d6);
     _locationField.textColor = ink;
     _locationField.keyboardAppearance = _nightMode ? UIKeyboardAppearanceDark : UIKeyboardAppearanceDefault;
-    _locationField.backgroundColor = _nightMode ? chrome_color(0x303134) : [UIColor colorWithWhite:0.92 alpha:1];
+    _locationField.backgroundColor = _nightMode ? chrome_color(dark_chrome_surface) : [UIColor colorWithWhite:0.92 alpha:1];
     [self setNeedsStatusBarAppearanceUpdate];
 }
 
@@ -656,7 +658,7 @@ static UIImage* toolbar_image(ToolbarIcon icon)
 
 - (void)textFieldDidBeginEditing:(UITextField*)field
 {
-    field.backgroundColor = _nightMode ? chrome_color(0x303134) : UIColor.whiteColor;
+    field.backgroundColor = _nightMode ? chrome_color(dark_chrome_surface) : UIColor.whiteColor;
     field.layer.borderColor = chrome_color(0x0a66d0).CGColor;
     field.layer.borderWidth = 2;
 }
@@ -669,7 +671,7 @@ static UIImage* toolbar_image(ToolbarIcon icon)
 
 - (void)updateBrowserMenuAppearance
 {
-    _browserMenuPanel.backgroundColor = _nightMode ? chrome_color(0x303134) : UIColor.whiteColor;
+    _browserMenuPanel.backgroundColor = _nightMode ? chrome_color(dark_chrome_surface) : UIColor.whiteColor;
     _browserMenuPanel.tintColor = _nightMode ? chrome_color(0xf1f3f4) : chrome_color(0x1d1d1f);
     _browserMenuPanel.layer.borderColor = chrome_color(_nightMode ? 0x55565a : 0xbcbcc2).CGColor;
 }
