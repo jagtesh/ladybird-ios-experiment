@@ -704,6 +704,7 @@ if (VCPKG_TARGET_IS_IOS)
     set(vcpkg_osx_deployment_target "${VCPKG_OSX_DEPLOYMENT_TARGET}")
     if (NOT VCPKG_OSX_DEPLOYMENT_TARGET)
         set(vcpkg_osx_deployment_target 11.0)
+    endif ()
     # The 32-bit iOS architectures above require older FFmpeg, but the
     # arm64-only Ladybird build also supports an iOS 10 deployment target.
 
